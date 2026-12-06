@@ -12,11 +12,15 @@ option(MEET_WITH_LIVEKIT "Enable LiveKit room connections" OFF)
 option(MEET_BUILD_INTEGRATION_TESTS "Build opt-in local-server room lifecycle tests" OFF)
 option(MEET_BUILD_UI "Build the Qt Quick application" ON)
 set(MEET_LIVEKIT_SOURCE_DIR "" CACHE PATH "Optional livekit-client-cpp source directory")
+set(MEET_MEDIA_CAPTURE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../media-capture" CACHE PATH
+  "media-capture source used for a shared camera publication/preview pipeline")
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core)
 qt_standard_project_setup(REQUIRES 6.8)
 
 add_library(meet_core STATIC
+  src/media/VideoFrames.cpp
+  src/media/VideoFrames.h
   src/meeting/LiveKitSession.cpp
   src/meeting/LiveKitSession.h
   src/meeting/MeetingController.cpp
@@ -55,6 +59,24 @@ if(MEET_WITH_LIVEKIT)
       endif()
     endforeach()
   endif()
+  if(NOT TARGET media_capture::camera)
+    if(MEET_MEDIA_CAPTURE_SOURCE_DIR)
+      set(MEDIA_CAPTURE_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+      set(MEDIA_CAPTURE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+      set(MEDIA_CAPTURE_BUILD_CAMERA ON CACHE BOOL "" FORCE)
+      set(MEDIA_CAPTURE_BUILD_SCREEN OFF CACHE BOOL "" FORCE)
+      if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../others/miniaudio/miniaudio.h")
+        set(MEDIA_CAPTURE_MINIAUDIO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../others/miniaudio" CACHE PATH "")
+      endif()
+      if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../others/CameraCapture/CMakeLists.txt")
+        set(MEDIA_CAPTURE_CAMERA_CAPTURE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../others/CameraCapture" CACHE PATH "")
+      endif()
+      add_subdirectory("${MEET_MEDIA_CAPTURE_SOURCE_DIR}" media-capture EXCLUDE_FROM_ALL)
+    else()
+      find_package(media-capture CONFIG REQUIRED)
+    endif()
+  endif()
+  target_link_libraries(meet_core PRIVATE media_capture::camera)
   target_compile_definitions(meet_core PRIVATE MEET_WITH_LIVEKIT=1)
   if(WIN32)
     get_target_property(meet_sdk_type ${meet_sdk_target} TYPE)
@@ -69,7 +91,7 @@ endif()
 
 if(MEET_BUILD_UI)
   find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2)
-  qt_add_executable(qt_livekit_meet src/main.cpp)
+  qt_add_executable(qt_livekit_meet src/main.cpp src/media/VideoView.cpp src/media/VideoView.h)
   target_link_libraries(qt_livekit_meet PRIVATE meet_core Qt6::Quick Qt6::QuickControls2)
   qt_add_qml_module(qt_livekit_meet
     URI QtLiveKitMeet
@@ -118,8 +140,16 @@ if(BUILD_TESTING)
     qt_add_executable(meet_room_integration tests/RoomIntegrationTest.cpp)
     target_link_libraries(meet_room_integration PRIVATE meet_core)
     add_test(NAME meet_room_integration COMMAND meet_room_integration)
-    set_tests_properties(meet_room_integration PROPERTIES
+    qt_add_executable(meet_media_integration tests/MediaIntegrationTest.cpp)
+    target_link_libraries(meet_media_integration PRIVATE meet_core ${meet_sdk_target})
+    add_test(NAME meet_media_integration COMMAND meet_media_integration)
+    qt_add_executable(meet_hardware_integration tests/HardwareMediaTest.cpp)
+    target_link_libraries(meet_hardware_integration PRIVATE meet_core ${meet_sdk_target})
+    add_test(NAME meet_hardware_integration COMMAND meet_hardware_integration)
+    set_tests_properties(meet_room_integration meet_media_integration PROPERTIES
       LABELS integration SKIP_RETURN_CODE 77 TIMEOUT 120)
+    set_tests_properties(meet_hardware_integration PROPERTIES
+      LABELS "integration;hardware" SKIP_RETURN_CODE 77 TIMEOUT 120)
   endif()
   if(MEET_BUILD_UI)
     add_test(NAME meet_ui_smoke COMMAND qt_livekit_meet --smoke-test)
@@ -137,7 +167,7 @@ if(BUILD_TESTING)
     endif()
     set_tests_properties(meet_core_tests PROPERTIES ENVIRONMENT_MODIFICATION "${meet_test_environment}")
     if(MEET_BUILD_INTEGRATION_TESTS)
-      set_tests_properties(meet_room_integration PROPERTIES
+      set_tests_properties(meet_room_integration meet_media_integration meet_hardware_integration PROPERTIES
         ENVIRONMENT_MODIFICATION "${meet_test_environment}")
     endif()
     if(MEET_BUILD_UI)

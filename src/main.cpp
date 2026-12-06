@@ -1,12 +1,15 @@
 #include "meeting/MeetingController.h"
+#include "media/VideoView.h"
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QTimer>
 #include <QtQml/qqml.h>
+#include <functional>
 
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
@@ -26,9 +29,24 @@ int main(int argc, char* argv[]) {
         "Meet.Backend", 1, 0, "MeetingController", "Provided by the application");
     qmlRegisterUncreatableType<ParticipantModel>(
         "Meet.Backend", 1, 0, "ParticipantModel", "Owned by MeetingController");
+    qmlRegisterUncreatableType<VideoFrames>(
+        "Meet.Backend", 1, 0, "VideoFrames", "Owned by MeetingController");
+    qmlRegisterType<VideoView>("Meet.Backend", 1, 0, "VideoView");
 
     MeetingController controller;
     if (previewMode) controller.preview("Preview", "Local participant");
+    if (previewMode && smokeTest) {
+        VideoPixels pixels{320, 180, 0, QByteArray(320 * 180 * 4, Qt::Uninitialized)};
+        for (int y = 0; y < pixels.height; ++y) {
+            for (int x = 0; x < pixels.width; ++x) {
+                auto* p = reinterpret_cast<unsigned char*>(pixels.rgba.data()) + (y * pixels.width + x) * 4;
+                p[0] = x * 255 / pixels.width; p[1] = y * 255 / pixels.height; p[2] = 100; p[3] = 255;
+            }
+        }
+        controller.videoFrames()->put("preview-video", std::move(pixels));
+        controller.participants()->synchronize({{"local-preview", "Local participant", true,
+                                                false, false, true, "preview-video"}});
+    }
     QQmlApplicationEngine engine;
     bool qmlWarnings = false;
     if (smokeTest) {
@@ -52,6 +70,28 @@ int main(int argc, char* argv[]) {
                     !controller.inPreview() || controller.participants()->rowCount() != 1) {
                     app.exit(3);
                     return;
+                }
+                auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+                // Repeater delegates belong to the visual tree, which can differ
+                // from QObject ownership used by findChild().
+                const std::function<VideoView*(QQuickItem*)> findVideo = [&](QQuickItem* item) -> VideoView* {
+                    if (auto* video = qobject_cast<VideoView*>(item)) return video;
+                    for (auto* child : item->childItems()) {
+                        if (auto* video = findVideo(child)) return video;
+                    }
+                    return nullptr;
+                };
+                auto* video = window ? findVideo(window->contentItem()) : nullptr;
+                if (!video || !video->hasFrame()) {
+                    app.exit(7);
+                    return;
+                }
+                const auto screenshot = qEnvironmentVariable("MEET_TEST_SCREENSHOT");
+                if (!screenshot.isEmpty()) {
+                    if (!window || !window->grabWindow().save(screenshot)) {
+                        app.exit(8);
+                        return;
+                    }
                 }
                 controller.leave();
                 QTimer::singleShot(100, &app, [&] {

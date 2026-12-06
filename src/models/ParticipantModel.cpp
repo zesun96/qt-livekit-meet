@@ -14,12 +14,17 @@ QVariant ParticipantModel::data(const QModelIndex& index, int role) const {
     case DisplayNameRole: return participant.displayName;
     case IsLocalRole: return participant.isLocal;
     case SpeakingRole: return participant.speaking;
+    case MicrophoneEnabledRole: return participant.microphoneEnabled;
+    case CameraEnabledRole: return participant.cameraEnabled;
+    case VideoTrackRole: return participant.videoTrack;
     default: return {};
     }
 }
 QHash<int, QByteArray> ParticipantModel::roleNames() const {
     return {{IdentityRole, "identity"}, {DisplayNameRole, "displayName"},
-            {IsLocalRole, "isLocal"}, {SpeakingRole, "speaking"}};
+            {IsLocalRole, "isLocal"}, {SpeakingRole, "speaking"},
+            {MicrophoneEnabledRole, "microphoneEnabled"}, {CameraEnabledRole, "cameraEnabled"},
+            {VideoTrackRole, "videoTrackId"}};
 }
 void ParticipantModel::setLocalParticipant(const QString& displayName) {
     synchronize(displayName.isEmpty() ? QList<MeetingParticipant>{}

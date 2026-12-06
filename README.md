@@ -2,14 +2,14 @@
 
 English | [简体中文](README_zh.md)
 
-A desktop video meeting client built with Qt and [livekit-client-cpp](https://github.com/zesun96/livekit-client-cpp), planned to support pre-join preview, multiparty audio and video, screen sharing, and meeting chat.
+A desktop video meeting client built with Qt and [livekit-client-cpp](https://github.com/zesun96/livekit-client-cpp), with room connections, camera video, microphone publication, and remote playback. Screen sharing and meeting chat are planned.
 
-> Room connection is implemented: SDK-enabled builds support asynchronous join/leave, live participant lists, display names, speaking indicators, and connection status. Offline layout testing is available through `--preview`. Media capture, playback, chat, and screen sharing are not implemented; automatic media subscription is disabled for this milestone.
+> SDK-enabled builds support room connections, device selection, microphone/camera controls, local camera preview, remote camera video, and remote audio playback. Capture starts only when explicitly enabled after joining. Offline layout testing remains available through `--preview`. Chat and screen sharing are not implemented.
 
 ## Goals
 
 - Join LiveKit meetings and display connection status and participants.
-- Preview the camera and select a microphone, speaker, and camera before joining.
+- Preview local video and select a microphone, speaker, and camera during the meeting.
 - Control local audio and video, play remote audio, and display remote video.
 - Support screen sharing, text chat, and reconnection status updates.
 - Complete the Windows x64 client first; expand to other platforms after validating SDK, capture, and rendering compatibility.
@@ -33,10 +33,10 @@ Qt handles presentation and interaction, while the LiveKit SDK handles real-time
 - [x] Application skeleton: join form, offline meeting layout, local participant model, and preview/exit flow.
 - [x] Join page: server URL and participant token; room, identity, and display name come from the server/token.
 - [x] Room lifecycle: asynchronous join/leave, local/remote participants, cancellation, and failed-join retry.
-- [ ] Pre-join preview: local video, device selection, and initial microphone and camera states.
-- [ ] Meeting page: participant list, multiparty video layout, speaking indicators, and controls.
-- [ ] Audio and video: local track publication, remote subscriptions, and remote audio playback.
-- [ ] Meeting controls: mute, camera toggle, device switching, and leave.
+- [x] Device setup: in-meeting device selection and camera preview; microphone and camera initially off.
+- [x] Meeting page: participant list, multiparty video layout, speaking indicators, and controls.
+- [x] Audio and video: local track publication, remote camera subscriptions, and remote audio playback.
+- [x] Meeting controls: mute, camera toggle, device switching, speaker toggle, and leave.
 - [ ] Screen sharing: source selection, start and stop controls, and shared content display.
 - [ ] Text chat: send and receive room messages.
 - [x] Status feedback: connecting, connected, reconnecting, leaving, disconnected, and errors. Network recovery has not been fault-injection tested.
@@ -127,7 +127,9 @@ Override the Qt location when needed:
 cmake --preset windows-msvc -DCMAKE_PREFIX_PATH=E:/your/Qt/msvc2022_64
 ```
 
-The join page has only **Server URL** and **Participant token**. The server/token supplies the room, identity, and display name; the client does not override the name. An empty display name falls back to the participant identity. HTTP(S) and WS(S) base URLs are normalized to the SDK's HTTP(S) `/rtc` endpoint. Tokens are not saved or logged and the token field is cleared before joining. Media buttons are disabled.
+The join page has only **Server URL** and **Participant token**. The server/token supplies the room, identity, and display name; the client does not override the name. An empty display name falls back to the participant identity. HTTP(S) and WS(S) base URLs are normalized to the SDK's HTTP(S) `/rtc` endpoint. Tokens are not saved or logged and the token field is cleared before joining.
+
+Microphone and camera start **off**. After joining, use **Devices** to select a microphone, speaker, or camera, then enable capture from the meeting toolbar. Turning a capture device off stops it and unpublishes the track. The speaker toggle controls remote audio subscription/playback. Token publication permissions determine which capture controls are available. Device and publication errors appear on the meeting page. Screen sharing is still disabled.
 
 To test the offline meeting layout, launch the application separately with:
 
@@ -143,7 +145,7 @@ The UI requires Qt Quick and Quick Controls; a directory containing only Qt Core
 ctest --test-dir out/build/windows-msvc -C Release --output-on-failure
 ```
 
-All three tests passed in Release with SDK support off and on: controller/model behavior, the two-field join form with token clearing on invalid input, and `--preview` startup/exit. UI tests check for QML warnings; physical media is not exercised.
+All three tests passed in Release with SDK support off and on: controller/model and frame conversion behavior, the two-field join form with token clearing on invalid input, and `--preview` startup/exit. The preview smoke test supplies a synthetic frame and verifies it reaches the Qt video item without QML warnings. These tests do not open physical devices.
 
 ### Test the controller without Qt Quick
 
@@ -171,7 +173,11 @@ $env:Path = "E:\Qt\6.8.3\msvc2022_64\bin;$env:Path"
 
 The local 0.7.0 shared SDK at `../livekit-client-cpp/out/releases/0.7.0-b89ae1c/_staging/livekit-client-cpp-0.7.0-windows-x64-v143-md-dll` was used successfully. The build copies SDK runtime DLLs beside the application. Qt DLLs remain in the Qt installation during development so Qt can locate its plugins. Alternatively, set `MEET_LIVEKIT_SOURCE_DIR` for source integration and supply the SDK's toolchain/dependency options; source integration has not been validated here.
 
-Room operations run on a worker thread. Owned participant snapshots update Qt models at 100 ms intervals. Leaving invalidates queued notifications, unregisters callbacks, disconnects, and destroys the room on that worker. Cancellation is queued behind an in-progress SDK `Connect`; it does not interrupt the SDK call. Closing the application waits for that call and room cleanup.
+Camera preview/publication uses one `media-capture` camera feeding an SDK video source and the Qt renderer. The default `MEET_MEDIA_CAPTURE_SOURCE_DIR=../media-capture` reuses workspace CameraCapture/miniaudio sources, built with the application's dynamic MSVC runtime. To use an installed `media-capture` package instead, clear that option and set `media-capture_DIR`; its camera library and dependencies must use the same runtime. Source SDK integration reuses an existing `media_capture::camera` target when available.
+
+Room and device operations run on a worker thread. Participant snapshots update Qt models every 100 ms. Remote video uses pull streams with capacity one; the frame store retains only the latest frame per active track, and Qt polls it every 33 ms. I420/BGRA conversion validates dimensions and plane bounds. Initial camera capture requests 640×360 at 15 fps; drivers may negotiate another size. Rendering currently uses CPU conversion and `QQuickPaintedItem`.
+
+Leaving invalidates queued work, stops capture and frame consumers, disconnects the room, then releases tracks and sources before destroying it. Cancellation skips work that has not started; an in-progress SDK `Connect` finishes before teardown. Closing the application waits for that call and cleanup.
 
 ### Local room integration test
 
@@ -183,7 +189,21 @@ cmake --build --preset windows-livekit-release --parallel
 python tests/run_local_integration.py
 ```
 
-The runner starts an isolated loopback server on temporary ports, generates short-lived tokens with a random test-only secret, and always stops its server. It does not change host networking or open capture/playback devices. The test verifies URL/token-only joining, token-provided display names, three join/leave cycles, remote departure, duplicate-action guards, cancellation, invalid credentials, retry, destruction while connected, and server disconnection caused by duplicate identity. Without `MEET_TEST_URL`, `MEET_TEST_TOKEN_A`, and `MEET_TEST_TOKEN_B`, the CTest integration case explicitly skips. Manually supplied tokens must use distinct identities in the same room and display names `Token A` and `Token B`, matching the runner's fixtures. Metadata-update permission is not required.
+The runner starts an isolated loopback server on temporary ports, generates short-lived tokens with a random test-only secret, and always stops its server. Default tests do not change host networking or open physical devices. Room tests cover URL/token-only joining, token names, repeated join/leave, cancellation, invalid credentials, retry, cleanup, and duplicate-identity disconnection. The media test publishes synthetic video, checks the decoded colors in the Qt frame store, and verifies unpublish/republish cleanup. Both passed locally.
+
+Without `MEET_TEST_URL`, `MEET_TEST_TOKEN_A`, and `MEET_TEST_TOKEN_B`, integration cases explicitly skip. Manually supplied tokens must use distinct identities in the same room and display names `Token A` and `Token B`, matching the runner's fixtures. Metadata-update permission is not required.
+
+### Physical media test
+
+Run this opt-in test **outside the sandbox**, after notifying the user that capture devices will open:
+
+```powershell
+python tests/run_local_integration.py --hardware
+```
+
+It selects the independent USB microphone and USB speaker specified in the workspace instructions; optional `--input-device`, `--output-device`, and `--camera-device` arguments override IDs. It verifies microphone enable/disable and switching, camera local/remote frames and stop, leaving during capture, and playback of synthetic digital silence through the real output. No audible noise or acoustic quality measurement is performed. Camera checks skip when no camera is connected. The standalone CTest case also requires `MEET_TEST_HARDWARE=1` and the connection variables above.
+
+This machine passed all physical checks, including camera, in about 3 seconds. AEC/NS/AGC quality, acoustic echo, long meetings, and network fault recovery remain unverified.
 
 ### Deployment
 

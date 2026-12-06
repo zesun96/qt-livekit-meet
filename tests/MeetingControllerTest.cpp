@@ -74,5 +74,40 @@ int main(int argc, char* argv[]) {
     model.clear();
     check(model.rowCount() == 0 && !model.data(model.index(2), ParticipantModel::DisplayNameRole).isValid(),
           "Cleared models and invalid indexes must be safe");
+    check(!controller.microphoneEnabled() && !controller.cameraEnabled(),
+          "Capture devices must remain closed until explicitly enabled in a connected room");
+    controller.setMicrophoneEnabled(true);
+    controller.setCameraEnabled(true);
+    check(!controller.microphoneEnabled() && !controller.cameraEnabled() && !controller.mediaBusy(),
+          "Offline preview and disconnected controls must not start capture");
+
+    const unsigned char bgra[]{10, 20, 30, 0, 0, 0, 0, 0, 40, 50, 60, 0};
+    const auto pixels = convertBgra(bgra, 1, 2, 8, 90);
+    check(pixels.width == 1 && pixels.height == 2 && pixels.rotation == 90 &&
+          static_cast<unsigned char>(pixels.rgba[0]) == 30 &&
+          static_cast<unsigned char>(pixels.rgba[4]) == 60 &&
+          static_cast<unsigned char>(pixels.rgba[3]) == 255,
+          "BGRA conversion must preserve padded rows, color channels and rotation");
+    check(convertBgra(bgra, 2, 2, 8).rgba.isEmpty() &&
+          convertBgra(bgra, 1, 2, 3).rgba.isEmpty() &&
+          convertBgra(bgra, 1, 2, 8, 45).rgba.isEmpty(),
+          "Malformed video layouts must be rejected");
+    const unsigned char red[]{82, 82, 82, 82, 90, 240};
+    const auto decoded = convertI420(red, 2, 2, {{{0, 2}, {4, 1}, {5, 1}}});
+    check(decoded.rgba.size() == 16 && static_cast<unsigned char>(decoded.rgba[0]) > 250 &&
+          static_cast<unsigned char>(decoded.rgba[1]) < 5 &&
+          static_cast<unsigned char>(decoded.rgba[2]) < 5,
+          "I420 conversion must reconstruct video colors");
+    check(convertI420(red, 3, 3, {{{0, 3}, {4, 2}, {5, 2}}}).rgba.isEmpty() &&
+          convertI420(red, 2, 2, {{{0, 2}, {4, size_t(-1)}, {6, 1}}}).rgba.isEmpty(),
+          "Invalid planes and overflowing strides must be safe");
+    VideoFrames frames;
+    frames.put("video", decoded);
+    const auto held = frames.get("video");
+    frames.put("video", pixels);
+    check(held && held->width == 2 && frames.get("video")->width == 1,
+          "Latest-frame replacement must preserve frames already held by the renderer");
+    frames.remove("video");
+    check(!frames.get("video") && held->rgba.size() == 16, "Track removal must release only stored frames");
     return failures == 0 ? 0 : 1;
 }

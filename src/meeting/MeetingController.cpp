@@ -5,6 +5,8 @@
 MeetingController::MeetingController(QObject* parent)
     : QObject(parent), m_session(this), m_participants(this) {
     connect(&m_session, &LiveKitSession::errorOccurred, this, &MeetingController::setError);
+    connect(&m_session, &LiveKitSession::mediaChanged, this, &MeetingController::mediaChanged);
+    connect(&m_session, &LiveKitSession::devicesChanged, this, &MeetingController::devicesChanged);
     connect(&m_session, &LiveKitSession::stateChanged, this, [this](LiveKitSession::State state) {
         if (state == LiveKitSession::State::Failed || state == LiveKitSession::State::Disconnected) {
             m_participants.clear();

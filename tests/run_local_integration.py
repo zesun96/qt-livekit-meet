@@ -1,4 +1,4 @@
-"""Run the opt-in room test with an isolated local LiveKit server (no media)."""
+"""Run room and synthetic-video tests with an isolated local server (no hardware)."""
 import argparse
 import os
 from pathlib import Path
@@ -21,10 +21,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=project / "out/build/windows-livekit")
     parser.add_argument("--config", default="Release")
+    parser.add_argument("--hardware", action="store_true", help="Opt in to physical microphone, camera and silent speaker tests; run outside the sandbox")
+    parser.add_argument("--input-device", default="")
+    parser.add_argument("--output-device", default="")
+    parser.add_argument("--camera-device", default="")
     parser.add_argument("--server", type=Path, default=workspace / "others/livekit-server/bin/livekit-server.exe")
     parser.add_argument("--cli", type=Path, default=workspace / "others/lk_2.18.2_windows_amd64/lk.exe")
     args = parser.parse_args()
     env = os.environ.copy()
+    if args.hardware:
+        env["MEET_TEST_HARDWARE"] = "1"
+        env["MEET_TEST_INPUT_DEVICE"] = args.input_device
+        env["MEET_TEST_OUTPUT_DEVICE"] = args.output_device
+        env["MEET_TEST_CAMERA_DEVICE"] = args.camera_device
     port, tcp_port, udp_port = free_port(), free_port(), free_port()
     env["LIVEKIT_API_KEY"] = "qt-meet-test"
     env["LIVEKIT_API_SECRET"] = secrets.token_hex(32)
@@ -64,9 +73,10 @@ logging:
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Local test server readiness timed out")
                     time.sleep(0.1)
+            pattern = "^meet_hardware_integration$" if args.hardware else "^meet_(room|media)_integration$"
             result = subprocess.run(["ctest", "--test-dir", str(args.build_dir), "-C", args.config,
-                                     "-R", "^meet_room_integration$", "--no-tests=error", "--output-on-failure"],
-                                    env=env, timeout=130)
+                                     "-R", pattern, "--no-tests=error", "--output-on-failure"],
+                                    env=env, timeout=250)
             return result.returncode
         finally:
             server.terminate()

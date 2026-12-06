@@ -1,17 +1,22 @@
 import QtQuick
 import QtQuick.Controls
+import Meet.Backend 1.0
 
 Rectangle {
     id: tile
     required property string participantName
     property bool localParticipant: false
     property bool participantSpeaking: false
+    property bool microphoneOn: false
+    property string videoTrack: ""
+    property VideoFrames frames
     color: "#1b232d"
     radius: 20
     border.color: participantSpeaking ? "#72d6ba" : "#303c49"
     border.width: participantSpeaking ? 3 : 1
 
     Rectangle {
+        visible: !video.hasFrame
         anchors.centerIn: parent
         width: 96
         height: 96
@@ -25,12 +30,32 @@ Rectangle {
         }
     }
 
+    VideoView {
+        id: video
+        objectName: "participantVideo"
+        anchors.fill: parent
+        anchors.margins: 3
+        frames: tile.frames
+        track: tile.videoTrack
+        mirrored: tile.localParticipant
+    }
+
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 52
+        radius: 16
+        color: "#b0101419"
+    }
+
     Label {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 20
         text: tile.participantName + (tile.localParticipant ? qsTr(" (You)") : "")
+              + (tile.microphoneOn ? "" : qsTr(" · Mic off"))
         font.pixelSize: 16
         elide: Text.ElideRight
     }
