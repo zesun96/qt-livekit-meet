@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0
+
+- Room statistics dropdown with connection state, signal quality, upload/download
+  media bitrate, participant counts, track counts, and room SID.
+- Participant signal indicators and copyable RTC diagnostics for local uploads
+  and subscribed remote streams, including codecs, bitrate, RTT, jitter,
+  receive packet loss, video dimensions/frame rates, and audio counters.
+- Per-stream bitrate and receive loss sampling with history reset on reconnect
+  and stream removal; unavailable measurements are shown explicitly.
+- Room statistics use the same participant identity rules as the meeting grid.
+
 ## 0.0.1
 
 - Join LiveKit meetings using a server URL and participant token.
