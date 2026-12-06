@@ -27,7 +27,7 @@ ApplicationWindow {
     Loader {
         anchors.fill: parent
         anchors.margins: 32
-        sourceComponent: window.controller.inPreview ? meetingPage : joinPage
+        sourceComponent: window.controller.meetingVisible ? meetingPage : joinPage
     }
 
     Component {

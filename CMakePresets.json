@@ -12,10 +12,18 @@
         "CMAKE_PREFIX_PATH": "E:/Qt/6.8.3/msvc2022_64",
         "MEET_WITH_LIVEKIT": "OFF"
       }
+    },
+    {
+      "name": "windows-livekit",
+      "displayName": "Windows MSVC x64 / Qt / LiveKit",
+      "inherits": "windows-msvc",
+      "binaryDir": "${sourceDir}/out/build/windows-livekit",
+      "cacheVariables": { "MEET_WITH_LIVEKIT": "ON" }
     }
   ],
   "buildPresets": [
     { "name": "windows-release", "configurePreset": "windows-msvc", "configuration": "Release" },
-    { "name": "windows-debug", "configurePreset": "windows-msvc", "configuration": "Debug" }
+    { "name": "windows-debug", "configurePreset": "windows-msvc", "configuration": "Debug" },
+    { "name": "windows-livekit-release", "configurePreset": "windows-livekit", "configuration": "Release" }
   ]
 }

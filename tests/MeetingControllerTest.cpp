@@ -42,10 +42,37 @@ int main(int argc, char* argv[]) {
     check(!controller.errorMessage().isEmpty(), "Invalid endpoints must be rejected");
     controller.join("http://127.0.0.1:7880/rtc", "");
     check(!controller.errorMessage().isEmpty(), "Empty tokens must be rejected");
-    controller.join("http://127.0.0.1:7880/rtc", "test-token-never-sent");
-    check(!controller.inPreview() && !controller.errorMessage().isEmpty(),
-          "Unimplemented room integration must report an error instead of faking a connection");
+    controller.join("http://127.0.0.1:7880/rtc?access_token=hidden", "test-token-never-sent");
+    check(!controller.meetingVisible() && !controller.errorMessage().isEmpty(),
+          "Credentials in URL queries must be rejected");
+    if (!controller.livekitAvailable()) {
+        controller.join("http://127.0.0.1:7880/rtc", "test-token-never-sent");
+        check(!controller.meetingVisible() && controller.connectionState() == "failed" &&
+              !controller.errorMessage().isEmpty(), "SDK-disabled builds must report an explicit error");
+        controller.preview("After failure", "Alice");
+        controller.leave();
+        check(!controller.meetingVisible() && controller.connectionState() == "disconnected",
+              "Preview after a failed join must leave immediately without a live-room transition");
+    }
     controller.clearError();
     check(controller.errorMessage().isEmpty(), "Error must be clearable");
+
+    ParticipantModel model;
+    int updates = 0;
+    QObject::connect(&model, &QAbstractItemModel::dataChanged, &app, [&] { ++updates; });
+    model.synchronize({{"alice", "Alice", true}, {"bob", "Bob", false}});
+    check(model.rowCount() == 2, "Snapshot must include local and remote participants");
+    model.synchronize({{"bob", "Robert", false, true}, {"alice", "Alice", true}});
+    check(model.data(model.index(0), ParticipantModel::IdentityRole) == "alice" && updates == 1,
+          "Reordered snapshots must retain rows and update changed participants once");
+    check(model.data(model.index(1), ParticipantModel::DisplayNameRole) == "Robert" &&
+          model.data(model.index(1), ParticipantModel::SpeakingRole).toBool(),
+          "Name and speaking updates must reach the model");
+    model.synchronize({{"bob", "", false}, {"bob", "Duplicate", false}, {"", "Invalid", false}});
+    check(model.rowCount() == 1 && model.data(model.index(0), ParticipantModel::DisplayNameRole) == "bob",
+          "Departures, duplicate identities and missing names must be handled");
+    model.clear();
+    check(model.rowCount() == 0 && !model.data(model.index(2), ParticipantModel::DisplayNameRole).isValid(),
+          "Cleared models and invalid indexes must be safe");
     return failures == 0 ? 0 : 1;
 }

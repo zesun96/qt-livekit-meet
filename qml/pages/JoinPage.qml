@@ -28,11 +28,6 @@ Item {
                 font.pixelSize: 26
                 wrapMode: Text.WordWrap
             }
-            Label {
-                text: qsTr("UI preview · No media capture")
-                color: "#a4afbd"
-                font.pixelSize: 14
-            }
         }
 
         ColumnLayout {
@@ -46,23 +41,10 @@ Item {
                 columnSpacing: 16
                 rowSpacing: 14
 
-                Label { text: qsTr("Your name") }
-                TextField {
-                    id: nameField
-                    Layout.fillWidth: true
-                    maximumLength: 80
-                    Accessible.name: qsTr("Your name")
-                }
-                Label { text: qsTr("Room name") }
-                TextField {
-                    id: roomField
-                    Layout.fillWidth: true
-                    maximumLength: 128
-                    Accessible.name: qsTr("Room name")
-                }
                 Label { text: qsTr("Server URL") }
                 TextField {
                     id: urlField
+                    objectName: "urlField"
                     Layout.fillWidth: true
                     text: "http://127.0.0.1:7880/rtc"
                     Accessible.name: qsTr("Server URL")
@@ -70,6 +52,7 @@ Item {
                 Label { text: qsTr("Participant token") }
                 TextField {
                     id: tokenField
+                    objectName: "tokenField"
                     Layout.fillWidth: true
                     echoMode: TextInput.Password
                     selectByMouse: true
@@ -84,22 +67,15 @@ Item {
                 wrapMode: Text.WordWrap
                 Accessible.role: Accessible.AlertMessage
             }
-            RowLayout {
+            Button {
+                objectName: "joinButton"
                 Layout.fillWidth: true
-                spacing: 12
-                Button {
-                    Layout.fillWidth: true
-                    text: qsTr("Preview")
-                    highlighted: true
-                    onClicked: page.controller.preview(roomField.text, nameField.text)
-                }
-                Button {
-                    Layout.fillWidth: true
-                    text: qsTr("Join")
-                    onClicked: {
-                        page.controller.join(urlField.text, tokenField.text)
-                        tokenField.clear()
-                    }
+                text: qsTr("Join")
+                highlighted: true
+                onClicked: {
+                    const token = tokenField.text
+                    tokenField.clear()
+                    page.controller.join(urlField.text, token)
                 }
             }
         }

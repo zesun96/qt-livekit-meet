@@ -4,7 +4,7 @@ English | [简体中文](README_zh.md)
 
 A desktop video meeting client built with Qt and [livekit-client-cpp](https://github.com/zesun96/livekit-client-cpp), planned to support pre-join preview, multiparty audio and video, screen sharing, and meeting chat.
 
-> The initial application skeleton is available: a join form, an offline meeting layout preview, a local participant model, a controller, and an SDK boundary. Real room connections, media capture, playback, chat, and screen sharing are not implemented. Preview does not connect to a server or open physical media devices.
+> Room connection is implemented: SDK-enabled builds support asynchronous join/leave, live participant lists, display names, speaking indicators, and connection status. Offline layout testing is available through `--preview`. Media capture, playback, chat, and screen sharing are not implemented; automatic media subscription is disabled for this milestone.
 
 ## Goals
 
@@ -31,14 +31,15 @@ Qt handles presentation and interaction, while the LiveKit SDK handles real-time
 ## Planned features
 
 - [x] Application skeleton: join form, offline meeting layout, local participant model, and preview/exit flow.
-- [ ] Join page: server URL, room information, display name, and participant token.
+- [x] Join page: server URL and participant token; room, identity, and display name come from the server/token.
+- [x] Room lifecycle: asynchronous join/leave, local/remote participants, cancellation, and failed-join retry.
 - [ ] Pre-join preview: local video, device selection, and initial microphone and camera states.
 - [ ] Meeting page: participant list, multiparty video layout, speaking indicators, and controls.
 - [ ] Audio and video: local track publication, remote subscriptions, and remote audio playback.
 - [ ] Meeting controls: mute, camera toggle, device switching, and leave.
 - [ ] Screen sharing: source selection, start and stop controls, and shared content display.
 - [ ] Text chat: send and receive room messages.
-- [ ] Status feedback: connecting, connected, reconnecting, disconnected, and errors.
+- [x] Status feedback: connecting, connected, reconnecting, leaving, disconnected, and errors. Network recovery has not been fault-injection tested.
 - [ ] Deployment and validation: runtime packaging, interoperability, repeated join/leave cycles, and resource cleanup.
 
 ## Proposed structure
@@ -126,15 +127,23 @@ Override the Qt location when needed:
 cmake --preset windows-msvc -DCMAKE_PREFIX_PATH=E:/your/Qt/msvc2022_64
 ```
 
-Enter a name and select **Preview** to explore the meeting layout, then **Exit preview** to return. Media buttons are disabled. **Join** validates the endpoint and token, then reports that room integration is not implemented. Tokens are not saved or logged and the token field is cleared after a join attempt.
+The join page has only **Server URL** and **Participant token**. The server/token supplies the room, identity, and display name; the client does not override the name. An empty display name falls back to the participant identity. HTTP(S) and WS(S) base URLs are normalized to the SDK's HTTP(S) `/rtc` endpoint. Tokens are not saved or logged and the token field is cleared before joining. Media buttons are disabled.
 
-The UI requires Qt Quick and Quick Controls; a directory containing only Qt Core is insufficient. The full Release build passed locally with Qt 6.8.3 and MSVC 2022. Run both controller and offscreen UI tests with:
+To test the offline meeting layout, launch the application separately with:
+
+```powershell
+& .\out\build\windows-msvc\Release\qt_livekit_meet.exe --preview
+```
+
+`--preview` uses a built-in sample room and local participant without connecting to a server or opening media devices. **Exit preview** returns to the join page. There is no preview entry on the normal join page.
+
+The UI requires Qt Quick and Quick Controls; a directory containing only Qt Core is insufficient. The full Release build passed locally with Qt 6.8.3 and MSVC 2022. Run the controller and offscreen UI tests with:
 
 ```powershell
 ctest --test-dir out/build/windows-msvc -C Release --output-on-failure
 ```
 
-Both tests passed. The UI smoke test loads the join page, enters the meeting preview, and returns to the join page without QML warnings. This validates page loading and navigation, not visual appearance or real media.
+All three tests passed in Release with SDK support off and on: controller/model behavior, the two-field join form with token clearing on invalid input, and `--preview` startup/exit. UI tests check for QML warnings; physical media is not exercised.
 
 ### Test the controller without Qt Quick
 
@@ -147,21 +156,44 @@ cmake --build out/build/core-tests --config Release --parallel
 ctest --test-dir out/build/core-tests -C Release --output-on-failure
 ```
 
-This Release build and its lifecycle/validation test passed locally. The tests cover blank names, model roles, repeated preview/leave cycles, invalid endpoints, missing tokens, and explicit errors for unimplemented connections. No server or physical devices are used.
+The controller test covers blank names, model roles, repeated preview/leave cycles, invalid endpoints, missing tokens, SDK-disabled errors, participant arrival/departure, duplicate identities, name updates, and speaking state. No server or physical devices are used by this test.
 
 ### Optional SDK linkage
 
-`MEET_WITH_LIVEKIT` defaults to `OFF` so the UI skeleton can be developed independently. Set it to `ON` and provide `LiveKitClient_DIR` for an installed SDK, or `MEET_LIVEKIT_SOURCE_DIR` for a source checkout. Source builds also require the toolchain and dependency parameters described in the SDK build instructions. SDK linkage currently exposes the SDK version to the controller; it does not enable room connections. This option has not yet been build-tested in this application.
+`MEET_WITH_LIVEKIT` defaults to `OFF` for independent UI development. Use an installed SDK 0.7 or newer with the matching MSVC dynamic runtime:
+
+```powershell
+cmake --preset windows-livekit -DLiveKitClient_DIR=E:/path/to/sdk/lib/cmake/LiveKitClient
+cmake --build --preset windows-livekit-release --parallel
+$env:Path = "E:\Qt\6.8.3\msvc2022_64\bin;$env:Path"
+& .\out\build\windows-livekit\Release\qt_livekit_meet.exe
+```
+
+The local 0.7.0 shared SDK at `../livekit-client-cpp/out/releases/0.7.0-b89ae1c/_staging/livekit-client-cpp-0.7.0-windows-x64-v143-md-dll` was used successfully. The build copies SDK runtime DLLs beside the application. Qt DLLs remain in the Qt installation during development so Qt can locate its plugins. Alternatively, set `MEET_LIVEKIT_SOURCE_DIR` for source integration and supply the SDK's toolchain/dependency options; source integration has not been validated here.
+
+Room operations run on a worker thread. Owned participant snapshots update Qt models at 100 ms intervals. Leaving invalidates queued notifications, unregisters callbacks, disconnects, and destroys the room on that worker. Cancellation is queued behind an in-progress SDK `Connect`; it does not interrupt the SDK call. Closing the application waits for that call and room cleanup.
+
+### Local room integration test
+
+Build the opt-in test, then reuse the workspace server and CLI:
+
+```powershell
+cmake --preset windows-livekit -DMEET_BUILD_INTEGRATION_TESTS=ON
+cmake --build --preset windows-livekit-release --parallel
+python tests/run_local_integration.py
+```
+
+The runner starts an isolated loopback server on temporary ports, generates short-lived tokens with a random test-only secret, and always stops its server. It does not change host networking or open capture/playback devices. The test verifies URL/token-only joining, token-provided display names, three join/leave cycles, remote departure, duplicate-action guards, cancellation, invalid credentials, retry, destruction while connected, and server disconnection caused by duplicate identity. Without `MEET_TEST_URL`, `MEET_TEST_TOKEN_A`, and `MEET_TEST_TOKEN_B`, the CTest integration case explicitly skips. Manually supplied tokens must use distinct identities in the same room and display names `Token A` and `Token B`, matching the runner's fixtures. Metadata-update permission is not required.
 
 ### Deployment
 
 After a successful Release application build, generate a Qt deployment directory:
 
 ```powershell
-cmake --install out/build/windows-msvc --config Release --prefix out/package
+cmake --install out/build/windows-livekit --config Release --prefix "$PWD/out/package-livekit"
 ```
 
-The install script uses Qt's QML deployment support. Validate the result on a clean machine before distribution; optional SDK and third-party runtime dependencies must also be deployed. Packaging has not yet been validated.
+Use an absolute installation prefix; Qt 6.8's deployment script rejects relative prefixes. Installation includes SDK DLLs and Qt's QML deployment support. The generated package passed its join/preview/exit smoke test using the Windows platform and software renderer, with Qt/SDK removed from `PATH` and QML/plugin environment overrides cleared. Clean-machine validation, MSVC runtime availability, and hardware rendering remain unverified.
 
 ## Local integration
 
@@ -175,7 +207,7 @@ This command is intended for same-machine development. Testing across machines r
 
 The current C++ SDK examples use an RTC endpoint containing `/rtc`, such as `http://127.0.0.1:7880/rtc`. Follow the SDK endpoint convention described in its [examples](https://github.com/zesun96/livekit-client-cpp/blob/HEAD/examples/README.md).
 
-Joining requires a server-issued participant token containing identity, room grants, and permissions. Test clients in the same meeting must use the same room name and different participant identities. Initially, short-lived tokens can be entered manually; a backend should issue tokens for later application integration. A room input field does not override the room authorization encoded in the token.
+Joining requires a server-issued participant token containing identity, room grants, and permissions, with an optional display name. Test clients in the same meeting must have tokens for the same room and different participant identities. Initially, short-lived tokens can be entered manually; a backend should issue tokens for later application integration.
 
 Do not embed API secrets in the desktop client or commit real credentials, tokens, or logs containing credentials.
 

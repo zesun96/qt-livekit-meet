@@ -5,9 +5,11 @@ Rectangle {
     id: tile
     required property string participantName
     property bool localParticipant: false
+    property bool participantSpeaking: false
     color: "#1b232d"
     radius: 20
-    border.color: "#303c49"
+    border.color: participantSpeaking ? "#72d6ba" : "#303c49"
+    border.width: participantSpeaking ? 3 : 1
 
     Rectangle {
         anchors.centerIn: parent

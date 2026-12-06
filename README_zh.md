@@ -4,7 +4,7 @@
 
 基于 Qt 和 [livekit-client-cpp](https://github.com/zesun96/livekit-client-cpp) 开发的桌面视频会议客户端，目标是提供入会预览、多人音视频、屏幕共享和会议聊天等功能。
 
-> 已添加初始代码框架：入会表单、离线会议布局预览、本地成员模型、控制器和 SDK 接入边界。真实房间连接、媒体采集与播放、聊天和屏幕共享尚未实现。预览不会连接服务器或打开物理媒体设备。
+> 已完成房间连接阶段：启用 SDK 后支持异步入退会、实时成员列表、显示名称、发言状态和连接状态。离线布局测试通过 `--preview` 启动。媒体采集与播放、聊天、屏幕共享尚未实现；本阶段关闭自动媒体订阅。
 
 ## 项目目标
 
@@ -31,14 +31,15 @@ Qt 负责界面与交互，LiveKit SDK 负责实时媒体链路。采集、音�
 ## 功能规划
 
 - [x] 应用骨架：入会表单、离线会议布局、本地成员模型和预览／退出流程。
-- [ ] 入会页：服务地址、房间信息、显示名称和参与者 Token。
+- [x] 入会页：仅服务地址和参与者 Token；房间、身份和显示名称来自服务端／Token。
+- [x] 房间生命周期：异步入退会、本地与远端成员、取消连接和失败后重试。
 - [ ] 入会预览：本地画面、设备选择、麦克风和摄像头初始状态。
 - [ ] 会议页：成员列表、多人视频布局、发言状态和操作栏。
 - [ ] 音视频：发布本地轨道、订阅远端轨道、播放远端音频。
 - [ ] 会中控制：静音、关闭摄像头、切换设备和退出会议。
 - [ ] 屏幕共享：选择共享源、开始和停止共享、展示共享画面。
 - [ ] 文字聊天：发送和接收房间消息。
-- [ ] 状态反馈：连接中、已连接、重连中、已断开和错误提示。
+- [x] 状态反馈：连接中、已连接、重连中、退出中、已断开和错误提示。网络恢复尚未进行故障注入验证。
 - [ ] 部署与验证：运行依赖打包、双端互通、重复入退会和资源释放检查。
 
 ## 建议目录
@@ -124,7 +125,15 @@ $env:Path = "E:\Qt\6.8.3\msvc2022_64\bin;$env:Path"
 cmake --preset windows-msvc -DCMAKE_PREFIX_PATH=E:/your/Qt/msvc2022_64
 ```
 
-填写姓名后点击 **Preview** 查看会议布局，点击 **Exit preview** 返回。媒体按钮暂时禁用；**Join** 会校验地址和 Token，随后明确提示房间连接尚未实现。Token 不保存、不记录日志，尝试入会后会清空输入框。
+入会页仅有 **Server URL** 和 **Participant token** 两个输入框。房间、身份和显示名称由服务端／Token 提供，客户端不会覆盖姓名；显示名称为空时回退显示参与者身份。HTTP(S)、WS(S) 基础地址会转换为 SDK 使用的 HTTP(S) `/rtc` 地址。Token 不保存、不记录日志，连接前清空输入框。媒体按钮暂时禁用。
+
+离线会议布局测试通过命令行单独启动：
+
+```powershell
+& .\out\build\windows-msvc\Release\qt_livekit_meet.exe --preview
+```
+
+`--preview` 使用内置示例房间和本地成员，不连接服务器、不打开媒体设备。点击 **Exit preview** 返回入会页；正常入会页没有预览入口。
 
 界面需要 Qt Quick 和 Quick Controls，仅有 Qt Core 的目录不足以构建应用。完整 Release 应用已在本机使用 Qt 6.8.3 和 MSVC 2022 编译通过。执行以下命令运行控制层与离屏界面测试：
 
@@ -132,7 +141,7 @@ cmake --preset windows-msvc -DCMAKE_PREFIX_PATH=E:/your/Qt/msvc2022_64
 ctest --test-dir out/build/windows-msvc -C Release --output-on-failure
 ```
 
-两个测试均已通过。界面测试验证入会页加载、进入会议预览和返回入会页，且无 QML 警告；该测试覆盖页面加载与导航，不代表已验证视觉效果或真实媒体。
+SDK 开关两种 Release 构建的三个测试均已通过：控制层／成员模型、双输入框入会页及无效输入时清空 Token、`--preview` 启动与退出。界面测试检查 QML 警告，不涉及物理媒体设备。
 
 ### 不依赖 Qt Quick 的控制层测试
 
@@ -145,21 +154,44 @@ cmake --build out/build/core-tests --config Release --parallel
 ctest --test-dir out/build/core-tests -C Release --output-on-failure
 ```
 
-该 Release 构建和生命周期／输入校验测试已在本机通过。测试覆盖空姓名、模型角色、重复预览与退出、无效地址、缺少 Token，以及未实现连接时的显式错误，不使用服务器或物理设备。
+控制层测试覆盖空姓名、模型角色、重复预览与退出、无效地址、缺少 Token、未启用 SDK 的错误提示，以及成员增删、身份去重、姓名更新和发言状态。该测试不使用服务器或物理设备。
 
 ### 可选 SDK 链接
 
-`MEET_WITH_LIVEKIT` 默认 `OFF`，方便独立开发界面。设置为 `ON` 后，可通过 `LiveKitClient_DIR` 指定已安装的 SDK，或通过 `MEET_LIVEKIT_SOURCE_DIR` 指定 SDK 源码。源码联编还需按 SDK 构建说明提供工具链和依赖参数。当前链接 SDK 仅向控制器提供版本信息，不会启用真实房间连接；此应用中的 SDK 链接选项尚未完成编译验证。
+`MEET_WITH_LIVEKIT` 默认 `OFF`，方便独立开发界面。启用真实房间连接时，使用 0.7 或更新版本、匹配 MSVC 动态运行库的 SDK 安装包：
+
+```powershell
+cmake --preset windows-livekit -DLiveKitClient_DIR=E:/path/to/sdk/lib/cmake/LiveKitClient
+cmake --build --preset windows-livekit-release --parallel
+$env:Path = "E:\Qt\6.8.3\msvc2022_64\bin;$env:Path"
+& .\out\build\windows-livekit\Release\qt_livekit_meet.exe
+```
+
+已使用本地 `../livekit-client-cpp/out/releases/0.7.0-b89ae1c/_staging/livekit-client-cpp-0.7.0-windows-x64-v143-md-dll` 的 0.7.0 共享库完成构建与验证。构建会复制 SDK 运行 DLL 到应用目录；开发时 Qt DLL 继续使用 Qt 安装目录中的版本，以便正确查找插件。也可通过 `MEET_LIVEKIT_SOURCE_DIR` 指定源码并提供 SDK 的工具链、依赖参数；源码联编本次未验证。
+
+房间操作在独立线程执行，成员快照每 100 ms 同步到 Qt 模型。退出时使旧通知失效，在工作线程解除回调、断开并销毁房间。取消连接会排在正在执行的 SDK `Connect` 之后，不会中断 SDK 调用；关闭应用会等待该调用和资源清理完成。
+
+### 本地房间集成测试
+
+构建可选测试，复用工作区已有服务端和 CLI：
+
+```powershell
+cmake --preset windows-livekit -DMEET_BUILD_INTEGRATION_TESTS=ON
+cmake --build --preset windows-livekit-release --parallel
+python tests/run_local_integration.py
+```
+
+脚本使用临时端口启动独立的回环服务，生成随机测试密钥和短期 Token，并在结束时停止自己启动的服务。不修改主机网络、不打开采集或播放设备。测试覆盖仅凭 URL／Token 入会、Token 提供的显示名称、三轮入退会、成员离开、重复操作保护、取消连接、无效凭据、重试、连接中销毁控制器，以及重复身份引发的服务端断开。未设置 `MEET_TEST_URL`、`MEET_TEST_TOKEN_A`、`MEET_TEST_TOKEN_B` 时，CTest 集成用例会明确跳过。手动提供的两个 Token 必须属于同一房间的不同身份，显示名称分别为 `Token A` 和 `Token B`，与脚本的测试数据一致；无需更新元数据权限。
 
 ### 部署
 
 完整应用 Release 构建成功后，可生成包含 Qt 运行依赖的部署目录：
 
 ```powershell
-cmake --install out/build/windows-msvc --config Release --prefix out/package
+cmake --install out/build/windows-livekit --config Release --prefix "$PWD/out/package-livekit"
 ```
 
-安装脚本使用 Qt 的 QML 部署支持。发布前需要在干净机器上验证；启用 SDK 时还需部署 SDK 和第三方运行依赖。打包流程尚未验证。
+安装前缀必须使用绝对路径，Qt 6.8 的部署脚本会拒绝相对路径。安装包含 SDK DLL，并使用 Qt 的 QML 部署支持。生成的部署包已在 Windows 平台、软件渲染下通过入会页／预览／退出冒烟测试，测试时从 `PATH` 移除了 Qt 和 SDK，并清除了 QML、插件环境覆盖。干净机器部署、MSVC 运行库可用性和硬件渲染尚未验证。
 
 ## 本地联调
 
@@ -173,7 +205,7 @@ cmake --install out/build/windows-msvc --config Release --prefix out/package
 
 当前 C++ SDK 示例使用包含 `/rtc` 的 RTC 地址，例如 `http://127.0.0.1:7880/rtc`，具体约定见 [SDK 示例说明](https://github.com/zesun96/livekit-client-cpp/blob/HEAD/examples/README.md)。客户端接入时应遵循本地 SDK 的地址格式。
 
-入会需要服务签发的参与者 Token，其中包含身份、房间授权和权限。同一会议的测试端使用相同房间名、不同参与者身份。初期可手动填入短期 Token；后续由业务后端签发，客户端仅接收 Token。房间输入框本身不能替代 Token 中的房间授权。
+入会需要服务签发的参与者 Token，其中包含身份、房间授权和权限，并可提供显示名称。同一会议的测试端使用属于相同房间、不同参与者身份的 Token。初期可手动填入短期 Token；后续由业务后端签发，客户端仅接收 Token。
 
 不要在桌面客户端中内置 API Secret，也不要提交真实凭据、Token 或包含凭据的日志。
 

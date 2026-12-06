@@ -1,35 +1,58 @@
 #include "ParticipantModel.h"
+#include <QSet>
 
 ParticipantModel::ParticipantModel(QObject* parent) : QAbstractListModel(parent) {}
-
 int ParticipantModel::rowCount(const QModelIndex& parent) const {
-    return parent.isValid() || m_displayName.isEmpty() ? 0 : 1;
+    return parent.isValid() ? 0 : m_participants.size();
 }
-
 QVariant ParticipantModel::data(const QModelIndex& index, int role) const {
     if (!index.isValid() || index.model() != this || index.column() != 0 ||
-        index.row() != 0 || m_displayName.isEmpty()) {
-        return {};
-    }
+        index.row() < 0 || index.row() >= m_participants.size()) return {};
+    const auto& participant = m_participants[index.row()];
     switch (role) {
-    case IdentityRole: return QStringLiteral("local-preview");
-    case DisplayNameRole: return m_displayName;
-    case IsLocalRole: return true;
+    case IdentityRole: return participant.identity;
+    case DisplayNameRole: return participant.displayName;
+    case IsLocalRole: return participant.isLocal;
+    case SpeakingRole: return participant.speaking;
     default: return {};
     }
 }
-
 QHash<int, QByteArray> ParticipantModel::roleNames() const {
     return {{IdentityRole, "identity"}, {DisplayNameRole, "displayName"},
-            {IsLocalRole, "isLocal"}};
+            {IsLocalRole, "isLocal"}, {SpeakingRole, "speaking"}};
 }
-
 void ParticipantModel::setLocalParticipant(const QString& displayName) {
-    beginResetModel();
-    m_displayName = displayName;
-    endResetModel();
+    synchronize(displayName.isEmpty() ? QList<MeetingParticipant>{}
+                                    : QList<MeetingParticipant>{{"local-preview", displayName, true}});
 }
-
-void ParticipantModel::clear() {
-    setLocalParticipant({});
+void ParticipantModel::synchronize(const QList<MeetingParticipant>& participants) {
+    QList<MeetingParticipant> normalized;
+    QSet<QString> identities;
+    for (auto participant : participants) {
+        if (participant.identity.isEmpty() || identities.contains(participant.identity)) continue;
+        identities.insert(participant.identity);
+        if (participant.displayName.isEmpty()) participant.displayName = participant.identity;
+        normalized.append(participant);
+    }
+    for (int row = m_participants.size() - 1; row >= 0; --row) {
+        if (!identities.contains(m_participants[row].identity)) {
+            beginRemoveRows({}, row, row);
+            m_participants.removeAt(row);
+            endRemoveRows();
+        }
+    }
+    // Keep row order stable so speaking/name updates retain QML delegates.
+    for (const auto& participant : normalized) {
+        int row = 0;
+        while (row < m_participants.size() && m_participants[row].identity != participant.identity) ++row;
+        if (row == m_participants.size()) {
+            beginInsertRows({}, row, row);
+            m_participants.append(participant);
+            endInsertRows();
+        } else if (m_participants[row] != participant) {
+            m_participants[row] = participant;
+            emit dataChanged(index(row), index(row));
+        }
+    }
 }
+void ParticipantModel::clear() { synchronize({}); }
