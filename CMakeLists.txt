@@ -1,7 +1,13 @@
 cmake_minimum_required(VERSION 3.24)
 
 cmake_policy(SET CMP0091 NEW)
-project(QtLiveKitMeet VERSION 0.1.0 LANGUAGES CXX)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION.txt" meet_version)
+string(STRIP "${meet_version}" meet_version)
+if(NOT meet_version MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
+  message(FATAL_ERROR "VERSION.txt must contain MAJOR.MINOR.PATCH")
+endif()
+project(QtLiveKitMeet VERSION ${meet_version} LANGUAGES CXX)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION.txt")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,6 +25,8 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core)
 qt_standard_project_setup(REQUIRES 6.8)
 
 add_library(meet_core STATIC
+  src/app/ApplicationInfo.cpp
+  src/app/ApplicationInfo.h
   src/media/ScreenPreviews.cpp
   src/media/ScreenPreviews.h
   src/media/VideoFrames.cpp
@@ -33,6 +41,7 @@ add_library(meet_core STATIC
   src/models/ChatModel.h
 )
 target_include_directories(meet_core PUBLIC src)
+target_include_directories(meet_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(meet_core PUBLIC Qt6::Core)
 
 if(MEET_WITH_LIVEKIT)
@@ -101,6 +110,8 @@ if(MEET_WITH_LIVEKIT)
   endif()
 endif()
 
+include(cmake/DependencyVersions.cmake)
+
 if(MEET_BUILD_UI)
   find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2)
   qt_add_executable(qt_livekit_meet src/main.cpp src/media/VideoView.cpp src/media/VideoView.h)
@@ -131,6 +142,7 @@ if(MEET_BUILD_UI)
       qml/components/MeetingButton.qml
       qml/components/DeviceSelector.qml
       qml/components/MeetingToolbar.qml
+      qml/components/AboutDialog.qml
   )
   set_target_properties(qt_livekit_meet PROPERTIES WIN32_EXECUTABLE TRUE)
   if(WIN32 AND meet_sdk_runtime_dlls)
@@ -194,7 +206,13 @@ if(BUILD_TESTING)
   if(MEET_BUILD_UI)
     add_test(NAME meet_ui_smoke COMMAND qt_livekit_meet --smoke-test)
     add_test(NAME meet_preview_smoke COMMAND qt_livekit_meet --preview --smoke-test)
-    set_tests_properties(meet_ui_smoke meet_preview_smoke PROPERTIES
+    add_test(NAME meet_version_cli COMMAND qt_livekit_meet --version)
+    add_test(NAME meet_help_cli COMMAND qt_livekit_meet --help)
+    add_test(NAME meet_dependency_versions_cli COMMAND qt_livekit_meet --dependency-versions)
+    set_tests_properties(meet_version_cli PROPERTIES PASS_REGULAR_EXPRESSION "Qt LiveKit Meet ${PROJECT_VERSION}")
+    set_tests_properties(meet_help_cli PROPERTIES PASS_REGULAR_EXPRESSION "dependency-versions")
+    set_tests_properties(meet_dependency_versions_cli PROPERTIES PASS_REGULAR_EXPRESSION "Qt: [0-9]+[.][0-9]+[.][0-9]+")
+    set_tests_properties(meet_ui_smoke meet_preview_smoke meet_version_cli meet_help_cli meet_dependency_versions_cli PROPERTIES
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
       TIMEOUT 20)
   endif()
@@ -215,7 +233,7 @@ if(BUILD_TESTING)
       endif()
     endif()
     if(MEET_BUILD_UI)
-      set_tests_properties(meet_ui_smoke meet_preview_smoke PROPERTIES
+      set_tests_properties(meet_ui_smoke meet_preview_smoke meet_version_cli meet_help_cli meet_dependency_versions_cli PROPERTIES
         ENVIRONMENT_MODIFICATION "${meet_test_environment}")
     endif()
   endif()

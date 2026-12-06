@@ -1,0 +1,10 @@
+#pragma once
+
+namespace meet::build {
+inline constexpr char ApplicationVersion[] = "@QtLiveKitMeet_VERSION@";
+inline constexpr char QtVersion[] = "@Qt6Core_VERSION@";
+inline constexpr char MediaCaptureVersion[] = "@MEET_MEDIA_CAPTURE_VERSION@";
+inline constexpr char CameraCaptureVersion[] = "@MEET_CAMERA_CAPTURE_VERSION@";
+inline constexpr char ScreenCaptureVersion[] = "@MEET_SCREEN_CAPTURE_VERSION@";
+inline constexpr char WebRtcVersion[] = "@MEET_WEBRTC_VERSION@";
+}

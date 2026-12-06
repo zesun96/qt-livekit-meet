@@ -1,5 +1,6 @@
 #include "meeting/MeetingController.h"
 #include "media/VideoView.h"
+#include "app/ApplicationInfo.h"
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
@@ -9,6 +10,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
+#include <QTextStream>
 #include <QtQml/qqml.h>
 #include <functional>
 
@@ -16,16 +18,27 @@ int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName("Qt LiveKit Meet");
     QCoreApplication::setOrganizationName("QtLiveKitMeet");
+    ApplicationInfo applicationInfo;
+    QCoreApplication::setApplicationVersion(applicationInfo.version());
     QGuiApplication::setWindowIcon(QIcon(":/branding/app-icon.png"));
     QQuickStyle::setStyle("Basic");
 
     QCommandLineParser parser;
+    parser.setApplicationDescription("Video meetings with LiveKit.\n\n" + applicationInfo.versionReport());
     parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addOption({"dependency-versions", "Print application and dependency versions and exit."});
     parser.addOption({"preview", "Open the offline meeting layout for UI testing."});
     parser.addOption({"smoke-test", "Run the UI smoke test and exit."});
     parser.process(app);
+    if (parser.isSet("dependency-versions")) {
+        QTextStream(stdout) << applicationInfo.versionReport();
+        return 0;
+    }
     const bool previewMode = parser.isSet("preview");
     const bool smokeTest = parser.isSet("smoke-test");
+    const bool documentation = smokeTest && qEnvironmentVariableIntValue("MEET_TEST_DOCUMENTATION") == 1;
+    const QString previewName = documentation ? "Taylor" : "Local participant";
 
     qmlRegisterUncreatableType<MeetingController>(
         "Meet.Backend", 1, 0, "MeetingController", "Provided by the application");
@@ -35,10 +48,12 @@ int main(int argc, char* argv[]) {
         "Meet.Backend", 1, 0, "VideoFrames", "Owned by MeetingController");
     qmlRegisterUncreatableType<ChatModel>(
         "Meet.Backend", 1, 0, "ChatModel", "Owned by MeetingController");
+    qmlRegisterUncreatableType<ApplicationInfo>(
+        "Meet.Backend", 1, 0, "ApplicationInfo", "Provided by the application");
     qmlRegisterType<VideoView>("Meet.Backend", 1, 0, "VideoView");
 
     MeetingController controller;
-    if (previewMode) controller.preview("Preview", "Local participant");
+    if (previewMode) controller.preview(documentation ? "Team meeting" : "Preview", previewName);
     if (previewMode && smokeTest) {
         VideoPixels pixels{320, 180, 0, QByteArray(320 * 180 * 4, Qt::Uninitialized)};
         for (int y = 0; y < pixels.height; ++y) {
@@ -49,11 +64,11 @@ int main(int argc, char* argv[]) {
         }
         controller.videoFrames()->put("preview-screen", pixels);
         controller.videoFrames()->put("preview-video", std::move(pixels));
-        controller.participants()->synchronize({{"local-preview", "Local participant", true,
+        controller.participants()->synchronize({{"local-preview", previewName, true,
                                                 false, false, true, "preview-video", true, "preview-screen"}});
         controller.selectScreenShare("preview-screen");
-        controller.messages()->upsert({"preview-1", "alex", "Alex", "Hello! <b>This is plain text.</b>", 1000});
-        controller.messages()->upsert({"preview-2", "local-preview", "Local participant", "Welcome to the meeting.", 2000, 0, false, true});
+        controller.messages()->upsert({"preview-1", "alex", "Alex", documentation ? "Can you see my screen?" : "Hello! <b>This is plain text.</b>", 1000});
+        controller.messages()->upsert({"preview-2", "local-preview", previewName, documentation ? "Yes, the shared screen is visible." : "Welcome to the meeting.", 2000, 0, false, true});
         controller.setChatOpen(true);
     }
     QQmlApplicationEngine engine;
@@ -63,13 +78,30 @@ int main(int argc, char* argv[]) {
                          [&](const QList<QQmlError>&) { qmlWarnings = true; });
     }
     engine.rootContext()->setContextProperty("meetingController", &controller);
+    engine.rootContext()->setContextProperty("applicationInfo", &applicationInfo);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
                      &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("QtLiveKitMeet", "Main");
     if (smokeTest) {
+        auto* root = engine.rootObjects().isEmpty() ? nullptr : engine.rootObjects().first();
+        auto* about = root ? root->findChild<QObject*>("aboutDialog") : nullptr;
+        auto* aboutVersion = about ? about->findChild<QObject*>("aboutVersion") : nullptr;
+        auto* dependencies = about ? about->findChild<QObject*>("aboutDependencies") : nullptr;
+        if (!about || !aboutVersion || !dependencies || !root->findChild<QObject*>("aboutAction")) return 20;
+        QMetaObject::invokeMethod(about, "open");
+        QTimer::singleShot(100, &app, [&, about, aboutVersion, dependencies] {
+            if (!about->property("visible").toBool() || aboutVersion->property("text").toString() != applicationInfo.version() ||
+                dependencies->property("count").toInt() != applicationInfo.dependencies().size()) {
+                app.exit(21); return;
+            }
+            const auto screenshot = qEnvironmentVariable("MEET_TEST_ABOUT_SCREENSHOT");
+            auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+            if (!screenshot.isEmpty() && (!window || !window->grabWindow().save(screenshot))) { app.exit(8); return; }
+            QMetaObject::invokeMethod(about, "close");
+        });
         // Normal startup exercises the real join form without sending credentials.
         // --preview exercises the separate offline startup and exit path.
-        QTimer::singleShot(100, &app, [&] {
+        QTimer::singleShot(250, &app, [&] {
             if (engine.rootObjects().isEmpty()) {
                 app.exit(2);
                 return;
@@ -175,6 +207,8 @@ int main(int argc, char* argv[]) {
                                 }
                                 window->resize(760, 600);
                                 QTimer::singleShot(100, &app, [&, window, capture] {
+                                    // Hidden native test windows need a frame to settle resized layouts.
+                                    window->grabWindow();
                                     if (!capture("-narrow")) { app.exit(8); return; }
                                     qreal previousRight = 0;
                                     for (const auto* name : {"microphoneButton", "audioSettingsButton", "cameraButton", "cameraSettingsButton", "screenShareButton", "chatButton", "leaveButton"}) {
@@ -182,6 +216,8 @@ int main(int argc, char* argv[]) {
                                         if (!button) { app.exit(17); return; }
                                         const auto bounds = button->mapRectToScene(button->boundingRect());
                                         if (bounds.left() < previousRight || bounds.right() > window->width() || bounds.bottom() > window->height()) {
+                                            QTextStream(stderr) << "Toolbar bounds: " << name << " [" << bounds.left() << ", " << bounds.right()
+                                                << ", " << bounds.bottom() << "] window " << window->width() << "x" << window->height() << "\n";
                                             app.exit(17); return;
                                         }
                                         previousRight = bounds.right();
@@ -206,6 +242,9 @@ int main(int argc, char* argv[]) {
                 app.exit(5);
                 return;
             }
+            const auto screenshot = qEnvironmentVariable("MEET_TEST_JOIN_SCREENSHOT");
+            auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+            if (!screenshot.isEmpty() && (!window || !window->grabWindow().save(screenshot))) { app.exit(8); return; }
             url->setProperty("text", "invalid-url");
             token->setProperty("text", "test-token-never-sent");
             const bool clicked = QMetaObject::invokeMethod(join, "clicked", Qt::DirectConnection);
