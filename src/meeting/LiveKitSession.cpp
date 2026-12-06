@@ -765,9 +765,12 @@ void LiveKitSession::refreshScreenSources() {
         QVariantList sources;
 #ifdef MEET_WITH_LIVEKIT
         for (const auto& source : screenSourcesWithTitles()) {
-            const auto kind = source.kind == media_capture::ScreenSourceKind::Monitor ? tr("Display") : tr("Window");
+            const bool isScreen = source.kind == media_capture::ScreenSourceKind::Monitor;
+            const auto kind = isScreen ? tr("Display") : tr("Window");
+            const auto name = QString::fromStdString(source.label);
             sources.append(QVariantMap{{"id", QString::fromStdString(source.id)},
-                {"label", kind + " - " + QString::fromStdString(source.label)}});
+                {"kind", isScreen ? "screen" : "window"}, {"name", name},
+                {"label", kind + " - " + name}});
         }
 #endif
         auto* session = backend.owner;

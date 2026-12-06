@@ -3,6 +3,7 @@
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -15,6 +16,7 @@ int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName("Qt LiveKit Meet");
     QCoreApplication::setOrganizationName("QtLiveKitMeet");
+    QGuiApplication::setWindowIcon(QIcon(":/branding/app-icon.png"));
     QQuickStyle::setStyle("Basic");
 
     QCommandLineParser parser;
@@ -94,19 +96,24 @@ int main(int argc, char* argv[]) {
                     app.exit(7);
                     return;
                 }
-                const auto screenshot = qEnvironmentVariable("MEET_TEST_SCREENSHOT");
-                if (!screenshot.isEmpty()) {
-                    if (!window || !window->grabWindow().save(screenshot)) {
-                        app.exit(8);
-                        return;
-                    }
-                }
+                const auto capture = [window](const QString& suffix = {}) {
+                    const auto path = qEnvironmentVariable("MEET_TEST_SCREENSHOT");
+                    if (path.isEmpty()) return true;
+                    const auto output = suffix.isEmpty() ? path : path + suffix + ".png";
+                    return window && window->grabWindow().save(output);
+                };
+                if (!capture()) { app.exit(8); return; }
                 auto* draft = engine.rootObjects().first()->findChild<QObject*>("chatDraft");
                 auto* send = engine.rootObjects().first()->findChild<QObject*>("chatSendButton");
                 auto* chooser = engine.rootObjects().first()->findChild<QObject*>("screenSourceDialog");
                 auto* sources = chooser ? chooser->findChild<QObject*>("screenSourceList") : nullptr;
                 auto* confirm = chooser ? chooser->findChild<QObject*>("confirmScreenShare") : nullptr;
-                if (!draft || !send || !sources || !confirm) {
+                auto* tabs = chooser ? chooser->findChild<QObject*>("screenSourceTabs") : nullptr;
+                auto* audio = engine.rootObjects().first()->findChild<QObject*>("audioSettingsPopup");
+                auto* camera = engine.rootObjects().first()->findChild<QObject*>("cameraSettingsPopup");
+                auto* audioButton = engine.rootObjects().first()->findChild<QObject*>("audioSettingsButton");
+                auto* cameraButton = engine.rootObjects().first()->findChild<QObject*>("cameraSettingsButton");
+                if (!draft || !send || !sources || !confirm || !tabs || !audio || !camera || !audioButton || !cameraButton) {
                     app.exit(9);
                     return;
                 }
@@ -116,18 +123,71 @@ int main(int argc, char* argv[]) {
                     app.exit(10);
                     return;
                 }
-                sources->setProperty("model", QVariantList{QVariantMap{{"id", "test-window"}, {"label", "Window - Test source"}}});
-                QMetaObject::invokeMethod(chooser, "open");
-                QTimer::singleShot(100, &app, [&, chooser, confirm] {
-                    if (confirm->property("enabled").toBool()) {
-                        app.exit(11);
-                        return;
+                controller.clearError();
+                // Device fixtures exercise the picker without enumerating or opening hardware.
+                for (const auto* name : {"microphoneSelector", "speakerSelector", "cameraSelector"}) {
+                    auto* selector = engine.rootObjects().first()->findChild<QObject*>(name);
+                    if (!selector) { app.exit(13); return; }
+                    selector->setProperty("model", QVariantList{
+                        QVariantMap{{"id", ""}, {"label", "System default"}},
+                        QVariantMap{{"id", "test-device"}, {"label", "USB device"}}});
+                    selector->setProperty("selectedDevice", "test-device");
+                    if (selector->property("currentIndex").toInt() != 1) { app.exit(18); return; }
+                    selector->setProperty("model", QVariantList{
+                        QVariantMap{{"id", "test-device"}, {"label", "USB device"}},
+                        QVariantMap{{"id", ""}, {"label", "System default"}}});
+                    if (selector->property("currentIndex").toInt() != 0) { app.exit(18); return; }
+                }
+                QMetaObject::invokeMethod(audioButton, "clicked", Qt::DirectConnection);
+                QTimer::singleShot(100, &app, [&, audio, camera, cameraButton, chooser, sources, confirm, tabs, window, capture] {
+                    if (!audio->property("visible").toBool() || !capture("-audio")) { app.exit(12); return; }
+                    for (const auto* name : {"microphoneSelector", "speakerSelector", "speakerToggle"}) {
+                        auto* device = audio->findChild<QObject*>(name);
+                        if (!device || device->property("enabled").toBool()) { app.exit(13); return; }
                     }
-                    QMetaObject::invokeMethod(chooser, "close");
-                    controller.leave();
-                    QTimer::singleShot(100, &app, [&] {
-                        const bool returned = engine.rootObjects().first()->findChild<QObject*>("joinPage");
-                        app.exit(returned && !qmlWarnings ? 0 : 4);
+                    QMetaObject::invokeMethod(audio, "close");
+                    QMetaObject::invokeMethod(cameraButton, "clicked", Qt::DirectConnection);
+                    QTimer::singleShot(100, &app, [&, camera, chooser, sources, confirm, tabs, window, capture] {
+                        if (!camera->property("visible").toBool() || !camera->findChild<QObject*>("cameraSelector") || !capture("-camera")) {
+                            app.exit(14); return;
+                        }
+                        QMetaObject::invokeMethod(camera, "close");
+                        chooser->setProperty("sources", QVariantList{
+                            QVariantMap{{"id", "test-screen"}, {"kind", "screen"}, {"name", "Display 1"}},
+                            QVariantMap{{"id", "test-window"}, {"kind", "window"}, {"name", "Meeting notes"}},
+                            QVariantMap{{"id", "test-window-2"}, {"kind", "window"}, {"name", "Project discussion"}}});
+                        QMetaObject::invokeMethod(chooser, "open");
+                        QTimer::singleShot(100, &app, [&, chooser, sources, confirm, tabs, window, capture] {
+                            if (sources->property("count").toInt() != 1 || !capture("-screens")) { app.exit(15); return; }
+                            chooser->setProperty("selectedSource", "test-screen");
+                            tabs->setProperty("currentIndex", 1);
+                            if (!chooser->property("selectedSource").toString().isEmpty()) { app.exit(16); return; }
+                            QTimer::singleShot(100, &app, [&, chooser, sources, confirm, window, capture] {
+                                if (sources->property("count").toInt() != 2 || confirm->property("enabled").toBool() || !capture("-windows")) {
+                                    app.exit(11); return;
+                                }
+                                QMetaObject::invokeMethod(chooser, "close");
+                                window->resize(760, 600);
+                                QTimer::singleShot(100, &app, [&, window, capture] {
+                                    if (!capture("-narrow")) { app.exit(8); return; }
+                                    qreal previousRight = 0;
+                                    for (const auto* name : {"microphoneButton", "audioSettingsButton", "cameraButton", "cameraSettingsButton", "screenShareButton", "chatButton", "leaveButton"}) {
+                                        auto* button = engine.rootObjects().first()->findChild<QQuickItem*>(name);
+                                        if (!button) { app.exit(17); return; }
+                                        const auto bounds = button->mapRectToScene(button->boundingRect());
+                                        if (bounds.left() < previousRight || bounds.right() > window->width() || bounds.bottom() > window->height()) {
+                                            app.exit(17); return;
+                                        }
+                                        previousRight = bounds.right();
+                                    }
+                                    controller.leave();
+                                    QTimer::singleShot(100, &app, [&] {
+                                        const bool returned = engine.rootObjects().first()->findChild<QObject*>("joinPage");
+                                        app.exit(returned && !qmlWarnings ? 0 : 4);
+                                    });
+                                });
+                            });
+                        });
                     });
                 });
                 return;

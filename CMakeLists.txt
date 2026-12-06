@@ -103,6 +103,18 @@ if(MEET_BUILD_UI)
   find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2)
   qt_add_executable(qt_livekit_meet src/main.cpp src/media/VideoView.cpp src/media/VideoView.h)
   target_link_libraries(qt_livekit_meet PRIVATE meet_core Qt6::Quick Qt6::QuickControls2)
+  qt_add_resources(qt_livekit_meet branding
+    PREFIX "/branding"
+    BASE resources
+    FILES resources/app-icon.png
+  )
+  if(WIN32)
+    enable_language(RC)
+    configure_file(resources/app.rc.in "${CMAKE_CURRENT_BINARY_DIR}/app.rc" @ONLY)
+    target_sources(qt_livekit_meet PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/app.rc")
+    set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/app.rc" APPEND PROPERTY
+      OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/app-icon.ico")
+  endif()
   qt_add_qml_module(qt_livekit_meet
     URI QtLiveKitMeet
     VERSION 1.0
@@ -113,6 +125,10 @@ if(MEET_BUILD_UI)
       qml/components/ParticipantTile.qml
       qml/components/ChatPanel.qml
       qml/components/ScreenSourceDialog.qml
+      qml/components/MeetingIcon.qml
+      qml/components/MeetingButton.qml
+      qml/components/DeviceSelector.qml
+      qml/components/MeetingToolbar.qml
   )
   set_target_properties(qt_livekit_meet PROPERTIES WIN32_EXECUTABLE TRUE)
   if(WIN32 AND meet_sdk_runtime_dlls)
