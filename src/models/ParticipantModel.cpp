@@ -19,6 +19,9 @@ QVariant ParticipantModel::data(const QModelIndex& index, int role) const {
     case VideoTrackRole: return participant.videoTrack;
     case ScreenSharingRole: return participant.screenSharing;
     case ScreenTrackRole: return participant.screenTrack;
+    case SidRole: return participant.sid;
+    case ConnectionQualityRole: return participant.connectionQuality;
+    case RtcTracksRole: return participant.rtcTracks;
     default: return {};
     }
 }
@@ -26,7 +29,8 @@ QHash<int, QByteArray> ParticipantModel::roleNames() const {
     return {{IdentityRole, "identity"}, {DisplayNameRole, "displayName"},
             {IsLocalRole, "isLocal"}, {SpeakingRole, "speaking"},
             {MicrophoneEnabledRole, "microphoneEnabled"}, {CameraEnabledRole, "cameraEnabled"},
-            {VideoTrackRole, "videoTrackId"}, {ScreenSharingRole, "screenSharing"}, {ScreenTrackRole, "screenTrackId"}};
+            {VideoTrackRole, "videoTrackId"}, {ScreenSharingRole, "screenSharing"}, {ScreenTrackRole, "screenTrackId"},
+            {SidRole, "participantSid"}, {ConnectionQualityRole, "connectionQuality"}, {RtcTracksRole, "rtcTracks"}};
 }
 void ParticipantModel::setLocalParticipant(const QString& displayName) {
     synchronize(displayName.isEmpty() ? QList<MeetingParticipant>{}

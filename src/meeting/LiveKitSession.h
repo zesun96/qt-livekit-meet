@@ -54,6 +54,7 @@ public:
     void stopScreenShare();
     bool sendChatMessage(const QString& text);
     bool chatSending() const { return m_chatSending; }
+    QVariantMap roomStatistics() const { return m_roomStatistics; }
 signals:
     void stateChanged(LiveKitSession::State state);
     void participantsChanged(const QString& roomName, const QList<MeetingParticipant>& participants);
@@ -64,6 +65,7 @@ signals:
     void chatSendingChanged();
     void chatMessageSent();
     void screenSourcesChanged();
+    void statisticsChanged();
 private:
     struct Backend;
     void setState(State state);
@@ -77,6 +79,7 @@ private:
     QVariantList m_audioOutputs;
     QVariantList m_cameras;
     QVariantList m_screenSources;
+    QVariantMap m_roomStatistics;
     Backend* m_backend;
     QThread m_thread;
     std::atomic<quint64> m_generation{0};

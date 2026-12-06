@@ -50,6 +50,37 @@ Outgoing messages use `lk.chat` text streams. Incoming text streams and legacy
 `ChatMessage` packets are supported, including legacy edits and deletions.
 The UI does not provide message editing, attachments, or persistent history.
 
+## Connection and RTC statistics
+
+Click the connection button at the top right for room state, connection quality,
+upload/download media bitrate, participant and track counts, and room SID. Signal
+bars show the server's participant quality rating: four for excellent, three for
+good, one for poor, none for lost; gray bars mean unknown. Room quality is the
+local participant's rating.
+
+Each participant tile has a signal button that opens RTC diagnostics. The panel
+shows identity and SID, track publication/subscription state, codec, bitrate,
+RTT, jitter, packet/byte counters, and receive packet loss. Video includes
+resolution, frame rate, frame/drop counters, NACK/PLI/FIR, codec implementation,
+and quality limitation; audio includes level and concealed samples. **Copy**
+copies the participant report as plain text.
+
+Statistics update once per second. Local tracks describe uploads to the server;
+remote tracks describe downloads from the server to this client, not the remote
+device's complete connection. Bitrate is the sum of sampled media RTP byte
+deltas, including simulcast streams; it excludes signaling, data, transport
+overhead, and available-link capacity. Receive loss uses packet deltas for the
+sample interval. Other counters are cumulative for each RTP stream. Sender loss
+is unavailable because the SDK snapshot does not expose remote loss counts.
+
+An em dash indicates missing statistics or a rate awaiting a second sample.
+Unsubscribed tracks have no received RTC statistics. No active tracks means zero
+media bitrate. Leaving, reconnecting, and stream removal clear rate history;
+offline preview does not generate network measurements.
+
+[Room panel](images/room-statistics.png) · [Participant diagnostics](images/participant-statistics.png)
+(offline UI fixtures).
+
 ## Help and versions
 
 Open **Help > About Qt LiveKit Meet**, or press **F1**, for application and

@@ -1,4 +1,5 @@
 #include "LiveKitSession.h"
+#include "RtcStatistics.h"
 #include <QElapsedTimer>
 #include <QTimer>
 #include <functional>
@@ -19,6 +20,26 @@
 #endif
 
 namespace {
+int qualityBars(livekit::core::ConnectionQuality quality) {
+    using Quality = livekit::core::ConnectionQuality;
+    switch (quality) {
+    case Quality::Lost: return 0;
+    case Quality::Poor: return 1;
+    case Quality::Good: return 3;
+    case Quality::Excellent: return 4;
+    default: return -1;
+    }
+}
+QString sourceName(livekit::core::TrackSource source) {
+    using Source = livekit::core::TrackSource;
+    switch (source) {
+    case Source::Microphone: return QStringLiteral("Microphone");
+    case Source::Camera: return QStringLiteral("Camera");
+    case Source::ScreenShare: return QStringLiteral("Screen share");
+    case Source::ScreenShareAudio: return QStringLiteral("Screen audio");
+    default: return QStringLiteral("Unknown source");
+    }
+}
 std::vector<media_capture::ScreenSourceInfo> screenSourcesWithTitles() {
     auto sources = media_capture::EnumerateScreenSources();
 #ifdef Q_OS_WIN
@@ -112,6 +133,9 @@ struct LiveKitSession::Backend final : QObject {
         media.screenSharing = false;
         screenSourceId.clear();
         screenProbe.invalidate();
+        statisticsClock.invalidate();
+        statistics.reset();
+        participantStatistics.clear();
         owner->m_videoFrames.clear();
     }
     void shutdown() {
@@ -200,6 +224,23 @@ struct LiveKitSession::Backend final : QObject {
         report(state == SdkState::Connected ? State::Connected : State::Reconnecting);
         QList<MeetingParticipant> participants;
         const auto local = room->GetLocalParticipantSnapshot();
+        auto remotes = room->GetRemoteParticipantSnapshots();
+        // Use the same identity rules as the grid. SDK snapshots can contain
+        // a self entry or repeated identities while participant updates settle.
+        std::set<std::string> identities{local.identity};
+        std::erase_if(remotes, [&](const auto& remote) {
+            return remote.identity.empty() || !identities.insert(remote.identity).second;
+        });
+        if (state == SdkState::Connected) {
+            if (!statisticsClock.isValid() || statisticsClock.elapsed() >= 1000) {
+                statisticsClock.start();
+                updateStatistics(local, remotes);
+            }
+        } else {
+            statisticsClock.invalidate();
+            statistics.reset();
+            participantStatistics.clear();
+        }
         media.canPublishMicrophone = allowed(livekit::core::TrackSource::Microphone);
         media.canPublishCamera = allowed(livekit::core::TrackSource::Camera);
         media.canSendChat = local.permissions.can_publish_data;
@@ -208,10 +249,16 @@ struct LiveKitSession::Backend final : QObject {
                              true, local.speaking, media.microphone, media.camera,
                              media.camera ? QStringLiteral("local-camera") : QString{},
                              media.screenSharing, media.screenSharing ? QStringLiteral("local-screen") : QString{}});
+        participants.last().sid = QString::fromStdString(local.sid);
+        participants.last().connectionQuality = qualityBars(local.connection_quality);
+        participants.last().rtcTracks = participantStatistics.value(QString::fromStdString(local.identity));
         std::set<QString> liveVideo;
-        for (const auto& remote : room->GetRemoteParticipantSnapshots()) {
+        for (const auto& remote : remotes) {
             MeetingParticipant entry{QString::fromStdString(remote.identity),
                                      QString::fromStdString(remote.name), false, remote.speaking};
+            entry.sid = QString::fromStdString(remote.sid);
+            entry.connectionQuality = qualityBars(remote.connection_quality);
+            entry.rtcTracks = participantStatistics.value(entry.identity);
             for (const auto& publication : remote.publications) {
                 using namespace livekit::core;
                 const bool cameraVideo = publication.kind == TrackKind::Video && publication.source == TrackSource::Camera;
@@ -309,6 +356,97 @@ struct LiveKitSession::Backend final : QObject {
 #endif
     }
 #ifdef MEET_WITH_LIVEKIT
+    void updateStatistics(const livekit::core::LocalParticipantSnapshot& local,
+                          const std::vector<livekit::core::RemoteParticipantSnapshot>& remotes) {
+        using namespace livekit::core;
+        statistics.beginSample();
+        participantStatistics.clear();
+        double upload = 0, download = 0;
+        bool uploadReady = true, downloadReady = true;
+        int published = 0, subscribed = 0;
+        const auto streamsFor = [&](const QString& sid, const RTCStatsSnapshot& snapshot, bool receiving) {
+            QVariantList streams;
+            for (const auto& stream : snapshot.streams) {
+                if (stream.direction != (receiving ? RTCStatsDirection::Receive : RTCStatsDirection::Send)) continue;
+                const auto rates = statistics.sample(sid, QString::fromStdString(stream.id),
+                    {stream.timestamp_ms, stream.bytes, stream.packets, stream.packets_lost}, receiving);
+                QVariantMap item{{"id", QString::fromStdString(stream.id)}, {"rid", QString::fromStdString(stream.rid)},
+                    {"codec", QString::fromStdString(stream.codec_mime_type)},
+                    {"implementation", QString::fromStdString(stream.codec_implementation)},
+                    {"limitation", QString::fromStdString(stream.quality_limitation_reason)},
+                    {"bytes", QVariant::fromValue(stream.bytes)}, {"packets", QVariant::fromValue(stream.packets)},
+                    {"frames", QVariant::fromValue(stream.frames)}, {"framesDropped", QVariant::fromValue(stream.frames_dropped)},
+                    {"nack", QVariant::fromValue(stream.nack_count)}, {"pli", QVariant::fromValue(stream.pli_count)},
+                    {"fir", QVariant::fromValue(stream.fir_count)},
+                    {"concealedSamples", QVariant::fromValue(stream.concealed_samples)}};
+                if (receiving) item.insert("packetsLost", QVariant::fromValue(stream.packets_lost));
+                if (rates.bitrateBps) item.insert("bitrateBps", *rates.bitrateBps);
+                if (rates.lossPercent) item.insert("lossPercent", *rates.lossPercent);
+                if (stream.round_trip_time_seconds) item.insert("rttMs", *stream.round_trip_time_seconds * 1000);
+                if (stream.jitter_seconds) item.insert("jitterMs", *stream.jitter_seconds * 1000);
+                if (stream.audio_level) item.insert("audioLevel", *stream.audio_level);
+                if (stream.frame_width && stream.frame_height)
+                    item.insert("resolution", QStringLiteral("%1 × %2").arg(stream.frame_width).arg(stream.frame_height));
+                if (stream.frames_per_second > 0) item.insert("fps", stream.frames_per_second);
+                streams.append(item);
+                if (receiving) {
+                    downloadReady = downloadReady && rates.bitrateBps.has_value();
+                    download += rates.bitrateBps.value_or(0);
+                } else {
+                    uploadReady = uploadReady && rates.bitrateBps.has_value();
+                    upload += rates.bitrateBps.value_or(0);
+                }
+            }
+            if (streams.isEmpty()) {
+                if (receiving) downloadReady = false;
+                else uploadReady = false;
+            }
+            return streams;
+        };
+        QVariantList localTracks;
+        for (auto* track : {microphoneTrack.get(), cameraTrack.get(), screenTrack.get()}) {
+            if (!track) continue;
+            ++published;
+            const auto sid = QString::fromStdString(track->Sid());
+            localTracks.append(QVariantMap{{"sid", sid}, {"source", sourceName(track->Source())},
+                {"kind", track->Kind() == TrackKind::Video ? "video" : "audio"}, {"direction", "send"},
+                {"status", "Published"}, {"streams", streamsFor(sid, track->GetRTCStatsSnapshot(), false)}});
+        }
+        participantStatistics.insert(QString::fromStdString(local.identity), localTracks);
+        for (const auto& remote : remotes) {
+            QVariantList tracks;
+            for (const auto& publication : remote.publications) {
+                const auto sid = QString::fromStdString(publication.sid);
+                QString status = tr("Not subscribed");
+                QVariantList streams;
+                if (!publication.subscription_allowed) status = tr("Subscription not allowed");
+                else if (publication.subscription_error) status = tr("Subscription failed");
+                else if (publication.subscription_status == TrackSubscriptionStatus::Desired) status = tr("Subscribing");
+                if (publication.subscribed_track) {
+                    ++subscribed;
+                    status = publication.subscribed_track->stream_state == TrackStreamState::Paused ? tr("Paused") : tr("Subscribed");
+                    streams = streamsFor(sid, publication.subscribed_track->rtc_stats, true);
+                }
+                if (publication.muted) status = tr("Muted");
+                tracks.append(QVariantMap{{"sid", sid}, {"source", sourceName(publication.source)},
+                    {"kind", publication.kind == TrackKind::Video ? "video" : "audio"}, {"direction", "receive"},
+                    {"status", status}, {"streams", streams}});
+            }
+            participantStatistics.insert(QString::fromStdString(remote.identity), tracks);
+        }
+        statistics.endSample();
+        QVariantMap summary{{"sid", QString::fromStdString(room->Sid())},
+            {"connectionQuality", qualityBars(local.connection_quality)}, {"participants", int(remotes.size()) + 1},
+            {"publishedTracks", published}, {"subscribedTracks", subscribed}};
+        if (uploadReady) summary.insert("uploadBps", upload);
+        if (downloadReady) summary.insert("downloadBps", download);
+        auto* session = owner;
+        post([session, summary] {
+            if (session->m_state != State::Connected) return;
+            session->m_roomStatistics = summary;
+            emit session->statisticsChanged();
+        });
+    }
     bool allowed(livekit::core::TrackSource source) const {
         if (!room) return false;
         const auto permissions = room->GetLocalParticipantSnapshot().permissions;
@@ -546,6 +684,9 @@ struct LiveKitSession::Backend final : QObject {
     QTimer* videoTimer;
     QString screenSourceId;
     QElapsedTimer screenProbe;
+    QElapsedTimer statisticsClock;
+    RtcStatistics statistics;
+    QHash<QString, QVariantList> participantStatistics;
     MeetingMediaState media;
     quint64 epoch = 0;
 };
@@ -578,6 +719,10 @@ bool LiveKitSession::available() const {
 void LiveKitSession::setState(State state) {
     if (m_state == state) return;
     m_state = state;
+    if (state != State::Connected) {
+        m_roomStatistics.clear();
+        emit statisticsChanged();
+    }
     if (state == State::Disconnected || state == State::Failed) {
         m_media.microphone = false;
         m_media.camera = false;

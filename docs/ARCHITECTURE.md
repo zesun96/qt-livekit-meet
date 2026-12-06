@@ -34,6 +34,14 @@ On Windows, a build-time GDI adapter removes ScreenCaptureLite's persistent
 animation-setting write. Native Unicode captions supply window titles. During
 sharing, source availability is checked every 500 ms.
 
+## Statistics
+
+The room worker samples RTP counters once per second. `RtcStatistics` keeps
+history by track SID and RTP ID, computes bitrate and receive loss, and drops
+missing streams. Reconnection and cleanup reset history. Local track snapshots
+and remote subscription snapshots become value-only QVariant maps; SDK objects
+remain on the worker. Participant quality comes from the server rating.
+
 ## Versioning
 
 `VERSION.txt` contains the application's `MAJOR.MINOR.PATCH`. CMake generates

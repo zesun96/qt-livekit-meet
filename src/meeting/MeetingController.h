@@ -14,6 +14,7 @@ class MeetingController final : public QObject {
     Q_PROPERTY(bool livekitAvailable READ livekitAvailable CONSTANT)
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY stateChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY stateChanged)
+    Q_PROPERTY(QVariantMap roomStatistics READ roomStatistics NOTIFY statisticsChanged)
     Q_PROPERTY(QString roomName READ roomName NOTIFY stateChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorChanged)
     Q_PROPERTY(QString sdkVersion READ sdkVersion CONSTANT)
@@ -52,6 +53,7 @@ public:
     bool livekitAvailable() const { return m_session.available(); }
     QString connectionState() const;
     QString statusText() const;
+    QVariantMap roomStatistics() const { return m_session.roomStatistics(); }
     QString roomName() const { return m_roomName; }
     QString errorMessage() const { return m_errorMessage; }
     QString sdkVersion() const { return m_session.sdkVersion(); }
@@ -104,6 +106,7 @@ public:
 
 signals:
     void stateChanged();
+    void statisticsChanged();
     void errorChanged();
     void mediaChanged();
     void devicesChanged();

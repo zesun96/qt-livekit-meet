@@ -1,4 +1,5 @@
 #include "meeting/MeetingController.h"
+#include "meeting/RtcStatistics.h"
 
 #include <QCoreApplication>
 #include <iostream>
@@ -16,6 +17,37 @@ int main(int argc, char* argv[]) {
 
     check(!controller.inPreview() && controller.participants()->rowCount() == 0,
           "Initial state must have no participants");
+    check(controller.roomStatistics().isEmpty(), "Offline rooms must have no invented statistics");
+    RtcStatistics statistics;
+    statistics.beginSample();
+    check(!statistics.sample("track", "rtp", {1000, 100, 10, 1}, true).bitrateBps,
+          "The first sample cannot establish a bitrate");
+    statistics.endSample();
+    statistics.beginSample();
+    const auto measured = statistics.sample("track", "rtp", {2000, 1100, 100, 11}, true);
+    check(measured.bitrateBps == 8000.0 && measured.lossPercent == 10.0,
+          "Bitrate and receive loss must use counter deltas, including lost packets in the denominator");
+    check(!statistics.sample("other-track", "rtp", {2000, 5000, 100, 0}, true).bitrateBps,
+          "Identical RTP IDs on different tracks must have independent baselines");
+    check(!statistics.sample("track", "rtp", {2000, 1200, 110, 11}, true).bitrateBps,
+          "Repeated timestamps must not divide by zero or establish a new baseline");
+    statistics.endSample();
+    statistics.beginSample();
+    check(statistics.sample("track", "rtp", {3000, 1100, 100, 11}, true).bitrateBps == 0.0,
+          "Zero traffic must be distinct from missing statistics");
+    check(!statistics.sample("track", "rtp", {4000, 50, 5, 0}, true).bitrateBps,
+          "Counter resets must invalidate the interval");
+    check(!statistics.sample("track", "rtp", {5000, 150, 15, 1}, false).lossPercent,
+          "Sender loss must remain unavailable when the SDK has no remote loss count");
+    statistics.endSample();
+    statistics.beginSample();
+    statistics.endSample();
+    statistics.beginSample();
+    check(!statistics.sample("track", "rtp", {6000, 250, 25, 1}, true).bitrateBps,
+          "Removed and recreated streams must start with a fresh baseline");
+    statistics.reset();
+    check(!statistics.sample("track", "rtp", {7000, 350, 35, 1}, true).bitrateBps,
+          "Session teardown must clear statistics history");
     controller.preview("Test", "   ");
     check(!controller.inPreview() && !controller.errorMessage().isEmpty(),
           "Blank names must not enter preview");
@@ -71,6 +103,16 @@ int main(int argc, char* argv[]) {
     model.synchronize({{"bob", "", false}, {"bob", "Duplicate", false}, {"", "Invalid", false}});
     check(model.rowCount() == 1 && model.data(model.index(0), ParticipantModel::DisplayNameRole) == "bob",
           "Departures, duplicate identities and missing names must be handled");
+    model.clear();
+    MeetingParticipant diagnostic{"diagnostic", "Stats", false};
+    diagnostic.sid = "PA_demo";
+    diagnostic.connectionQuality = 3;
+    diagnostic.rtcTracks = {QVariantMap{{"sid", "TR_demo"}, {"status", "Subscribed"}}};
+    model.synchronize({diagnostic});
+    check(model.data(model.index(0), ParticipantModel::SidRole) == "PA_demo" &&
+          model.data(model.index(0), ParticipantModel::ConnectionQualityRole) == 3 &&
+          model.data(model.index(0), ParticipantModel::RtcTracksRole).toList() == diagnostic.rtcTracks,
+          "Participant diagnostics must reach QML roles");
     model.clear();
     check(model.rowCount() == 0 && !model.data(model.index(2), ParticipantModel::DisplayNameRole).isValid(),
           "Cleared models and invalid indexes must be safe");

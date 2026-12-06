@@ -64,8 +64,15 @@ int main(int argc, char* argv[]) {
         }
         controller.videoFrames()->put("preview-screen", pixels);
         controller.videoFrames()->put("preview-video", std::move(pixels));
-        controller.participants()->synchronize({{"local-preview", previewName, true,
-                                                false, false, true, "preview-video", true, "preview-screen"}});
+        MeetingParticipant participant{"local-preview", previewName, true,
+                                       false, false, true, "preview-video", true, "preview-screen"};
+        participant.sid = "PA_demo";
+        participant.connectionQuality = 4;
+        participant.rtcTracks = {QVariantMap{{"sid", "TR_demo"}, {"source", "Camera"}, {"kind", "video"},
+            {"direction", "send"}, {"status", "Published"}, {"streams", QVariantList{QVariantMap{
+                {"id", "outbound-demo"}, {"codec", "video/VP8"}, {"bitrateBps", 1250000.0},
+                {"rttMs", 24.0}, {"resolution", "640 × 360"}, {"fps", 15.0}}}}}};
+        controller.participants()->synchronize({participant});
         controller.selectScreenShare("preview-screen");
         controller.messages()->upsert({"preview-1", "alex", "Alex", documentation ? "Can you see my screen?" : "Hello! <b>This is plain text.</b>", 1000});
         controller.messages()->upsert({"preview-2", "local-preview", previewName, documentation ? "Yes, the shared screen is visible." : "Welcome to the meeting.", 2000, 0, false, true});
@@ -135,6 +142,29 @@ int main(int argc, char* argv[]) {
                     return window && window->grabWindow().save(output);
                 };
                 if (!capture()) { app.exit(8); return; }
+                auto* roomButton = engine.rootObjects().first()->findChild<QObject*>("roomStatisticsButton");
+                auto* roomPopup = engine.rootObjects().first()->findChild<QObject*>("roomStatisticsPopup");
+                const std::function<QQuickItem*(QQuickItem*)> findStatisticsButton = [&](QQuickItem* item) -> QQuickItem* {
+                    if (item->objectName() == "participantStatisticsButton") return item;
+                    for (auto* child : item->childItems()) {
+                        if (auto* found = findStatisticsButton(child)) return found;
+                    }
+                    return nullptr;
+                };
+                auto* statsButton = findStatisticsButton(window->contentItem());
+                auto* statsDialog = statsButton ? statsButton->parent()->findChild<QObject*>("participantStatisticsDialog") : nullptr;
+                auto* rtcReport = statsDialog ? statsDialog->findChild<QObject*>("participantRtcReport") : nullptr;
+                if (!roomButton || !roomPopup || !statsButton || !statsDialog || !rtcReport) { app.exit(22); return; }
+                QMetaObject::invokeMethod(roomButton, "clicked", Qt::DirectConnection);
+                if (!roomPopup->property("visible").toBool() || !controller.roomStatistics().isEmpty()) { app.exit(23); return; }
+                if (!capture("-room-statistics")) { app.exit(8); return; }
+                QMetaObject::invokeMethod(roomPopup, "close");
+                QMetaObject::invokeMethod(statsButton, "clicked", Qt::DirectConnection);
+                const auto rtcText = rtcReport->property("text").toString();
+                if (!statsDialog->property("visible").toBool() || !rtcText.contains("video/VP8") ||
+                    !rtcText.contains("1.25 Mbps") || !rtcText.contains("TR_demo")) { app.exit(24); return; }
+                if (!capture("-participant-statistics")) { app.exit(8); return; }
+                QMetaObject::invokeMethod(statsDialog, "close");
                 auto* draft = engine.rootObjects().first()->findChild<QObject*>("chatDraft");
                 auto* send = engine.rootObjects().first()->findChild<QObject*>("chatSendButton");
                 auto* chooser = engine.rootObjects().first()->findChild<QObject*>("screenSourceDialog");

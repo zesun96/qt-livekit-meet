@@ -10,6 +10,11 @@ Rectangle {
     property bool microphoneOn: false
     property string videoTrack: ""
     property VideoFrames frames
+    property string participantIdentity
+    property string participantSessionId
+    property int quality: -1
+    property var statistics: []
+    property bool reconnecting: false
     color: "#1b232d"
     radius: 20
     border.color: participantSpeaking ? "#72d6ba" : "#303c49"
@@ -59,5 +64,36 @@ Rectangle {
         textFormat: Text.PlainText
         font.pixelSize: 16
         elide: Text.ElideRight
+    }
+
+    Button {
+        id: statisticsButton
+        objectName: "participantStatisticsButton"
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 12
+        implicitWidth: 44
+        implicitHeight: 36
+        hoverEnabled: true
+        Accessible.name: qsTr("RTC statistics for %1").arg(tile.participantName)
+        ToolTip.visible: hovered
+        ToolTip.text: signal.qualityText + " · " + qsTr("RTC statistics")
+        onClicked: details.open()
+        contentItem: ConnectionQuality { id: signal; quality: tile.reconnecting ? -1 : tile.quality }
+        background: Rectangle {
+            color: statisticsButton.hovered ? "#354355" : "#d0101419"
+            radius: 8
+            border.color: statisticsButton.visualFocus ? "#72d6ba" : "#536071"
+        }
+    }
+    ParticipantStatisticsDialog {
+        id: details
+        participantName: tile.participantName
+        identity: tile.participantIdentity
+        sid: tile.participantSessionId
+        quality: tile.reconnecting ? -1 : tile.quality
+        localParticipant: tile.localParticipant
+        tracks: tile.statistics
+        reconnecting: tile.reconnecting
     }
 }

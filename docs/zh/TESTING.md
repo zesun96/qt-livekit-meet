@@ -9,10 +9,10 @@ ctest --test-dir out/build/windows-livekit -C Release -LE integration --output-o
 ```
 
 未启用 SDK 时，将构建目录改为 `out/build/windows-msvc`。
-这些用例检查模型、帧转换、入会与预览流程、设备与共享弹窗、About、命令行版本及
+这些用例检查模型、RTP 计数增量、帧转换、入会与预览流程、设备／共享／统计弹窗、About、命令行版本及
 QML 警告，不打开硬件或采集桌面。
 
-执行 `--preview --smoke-test` 时，`MEET_TEST_SCREENSHOT` 可保存预览页和共享弹窗状态，
+执行 `--preview --smoke-test` 时，`MEET_TEST_SCREENSHOT` 可保存预览页、共享及房间／参与者统计弹窗状态，
 `MEET_TEST_ABOUT_SCREENSHOT` 可保存 About 窗口。截图使用 Windows 平台并设置
 `QT_QUICK_BACKEND=software`；离屏平台的字体可用性可能不同。
 生成 README 截图时，设置 `MEET_TEST_DOCUMENTATION=1` 使用演示名称和消息，
@@ -29,7 +29,7 @@ python tests/run_local_integration.py
 脚本使用临时端口启动回环服务器，以随机测试密钥签发短期 Token，并在结束时停止自己
 启动的服务。默认复用 `../others/` 下的工作区工具，可通过 `--server`、`--cli` 指定路径。
 
-默认用例覆盖房间生命周期、合成视频发布与订阅、轨道清理、聊天互通和只读权限，
+默认用例覆盖房间生命周期、合成视频发布与订阅、轨道清理、接收 RTC 编码／分辨率／码率、房间带宽、聊天互通和只读权限，
 不打开物理设备或采集桌面。
 
 手动运行 CTest 需设置 `MEET_TEST_URL`、`MEET_TEST_TOKEN_A` 和 `MEET_TEST_TOKEN_B`。

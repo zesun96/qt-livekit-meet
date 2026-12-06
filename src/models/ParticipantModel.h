@@ -2,6 +2,7 @@
 #include <QAbstractListModel>
 #include <QList>
 #include <QString>
+#include <QVariantList>
 
 struct MeetingParticipant {
     QString identity;
@@ -13,6 +14,9 @@ struct MeetingParticipant {
     QString videoTrack;
     bool screenSharing = false;
     QString screenTrack;
+    QString sid;
+    int connectionQuality = -1;
+    QVariantList rtcTracks;
     bool operator==(const MeetingParticipant&) const = default;
 };
 
@@ -20,7 +24,8 @@ class ParticipantModel final : public QAbstractListModel {
     Q_OBJECT
 public:
     enum Role { IdentityRole = Qt::UserRole + 1, DisplayNameRole, IsLocalRole, SpeakingRole,
-                MicrophoneEnabledRole, CameraEnabledRole, VideoTrackRole, ScreenSharingRole, ScreenTrackRole };
+                MicrophoneEnabledRole, CameraEnabledRole, VideoTrackRole, ScreenSharingRole, ScreenTrackRole,
+                SidRole, ConnectionQualityRole, RtcTracksRole };
     explicit ParticipantModel(QObject* parent = nullptr);
     int rowCount(const QModelIndex& parent = {}) const override;
     QVariant data(const QModelIndex& index, int role) const override;

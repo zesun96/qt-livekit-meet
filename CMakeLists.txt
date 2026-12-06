@@ -35,6 +35,8 @@ add_library(meet_core STATIC
   src/meeting/LiveKitSession.h
   src/meeting/MeetingController.cpp
   src/meeting/MeetingController.h
+  src/meeting/RtcStatistics.cpp
+  src/meeting/RtcStatistics.h
   src/models/ParticipantModel.cpp
   src/models/ParticipantModel.h
   src/models/ChatModel.cpp
@@ -136,6 +138,11 @@ if(MEET_BUILD_UI)
       qml/pages/JoinPage.qml
       qml/pages/MeetingPage.qml
       qml/components/ParticipantTile.qml
+      qml/components/ConnectionQuality.qml
+      qml/components/RoomStatistics.qml
+      qml/components/ParticipantStatisticsDialog.qml
+      qml/components/StatisticsRow.qml
+      qml/components/StatisticsFormat.js
       qml/components/ChatPanel.qml
       qml/components/ScreenSourceDialog.qml
       qml/components/MeetingIcon.qml

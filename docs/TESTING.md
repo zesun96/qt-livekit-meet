@@ -9,12 +9,14 @@ ctest --test-dir out/build/windows-livekit -C Release -LE integration --output-o
 ```
 
 For SDK-disabled builds, use `out/build/windows-msvc` instead. These tests cover
-models and frame conversion, join/preview flows, device and sharing dialogs,
+models, RTP counter deltas and frame conversion, join/preview flows, device,
+sharing and statistics dialogs,
 About, command-line versions, and QML warnings. They do not open hardware or
 capture the desktop.
 
 For visual checks, `MEET_TEST_SCREENSHOT` saves the preview layout and picker
-states during `--preview --smoke-test`. `MEET_TEST_ABOUT_SCREENSHOT` saves About.
+states during `--preview --smoke-test`, including room and participant statistics.
+`MEET_TEST_ABOUT_SCREENSHOT` saves About.
 Use the Windows platform with `QT_QUICK_BACKEND=software` for screenshots;
 offscreen runs may have different font availability. For README screenshots,
 set `MEET_TEST_DOCUMENTATION=1` for sample meeting names/messages and
@@ -34,7 +36,8 @@ uses the workspace binaries under `../others/`; `--server` and `--cli` override
 their paths.
 
 Default cases cover room lifecycle, synthetic video publication/subscription,
-track cleanup, chat interoperability, and read-only permissions. They do not
+track cleanup, received RTC codec/resolution/bitrate and room bandwidth,
+chat interoperability, and read-only permissions. They do not
 open physical devices or capture the desktop.
 
 For manual CTest execution, set `MEET_TEST_URL`, `MEET_TEST_TOKEN_A`, and

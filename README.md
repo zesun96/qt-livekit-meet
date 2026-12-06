@@ -9,6 +9,7 @@ A Windows desktop client for [LiveKit](https://github.com/zesun96/livekit-client
 - Join meetings with a server URL and participant token.
 - Microphone, camera, and speaker controls with device selection.
 - Participant video and speaking indicators.
+- Room bandwidth, connection quality indicators, and participant RTC diagnostics.
 - Screen and window sharing with local thumbnail previews.
 - Meeting chat with unread message counts.
 

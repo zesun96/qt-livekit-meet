@@ -25,7 +25,7 @@ ColumnLayout {
             Layout.preferredWidth: 28
             Layout.preferredHeight: 28
         }
-        Label { text: page.controller.statusText; color: "#72d6ba" }
+        RoomStatistics { controller: page.controller }
     }
 
     Label {
@@ -112,6 +112,10 @@ ColumnLayout {
                             required property bool speaking
                             required property bool microphoneEnabled
                             required property string videoTrackId
+                            required property string identity
+                            required property string participantSid
+                            required property int connectionQuality
+                            required property var rtcTracks
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             Layout.minimumHeight: page.controller.activeScreenTrack.length > 0 ? 100 : 200
@@ -121,6 +125,11 @@ ColumnLayout {
                             microphoneOn: microphoneEnabled
                             videoTrack: videoTrackId
                             frames: page.controller.videoFrames
+                            participantIdentity: identity
+                            participantSessionId: participantSid
+                            quality: connectionQuality
+                            statistics: rtcTracks
+                            reconnecting: page.controller.connectionState === "reconnecting"
                         }
                     }
                 }

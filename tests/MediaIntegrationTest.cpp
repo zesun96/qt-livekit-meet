@@ -3,6 +3,9 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QThread>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
 #include <chrono>
 #include <algorithm>
 #include <functional>
@@ -89,6 +92,32 @@ int main(int argc, char* argv[]) {
     }
     if (!room->GetLocalParticipant()->PublishTrack(track.get(), publish)) return 10;
     if (!waitFor(received, feed)) return 11;
+    if (!waitFor([&] {
+        const auto summary = receiver.roomStatistics();
+        if (summary.value("sid").toString().isEmpty() || summary.value("participants").toInt() != 2 ||
+            summary.value("downloadBps").toDouble() <= 0 || summary.value("uploadBps").toDouble() != 0) return false;
+        for (int row = 0; row < receiver.participants()->rowCount(); ++row) {
+            const auto index = receiver.participants()->index(row);
+            if (receiver.participants()->data(index, ParticipantModel::IsLocalRole).toBool()) continue;
+            const auto tracks = receiver.participants()->data(index, ParticipantModel::RtcTracksRole).toList();
+            for (const auto& value : tracks) {
+                const auto streams = value.toMap().value("streams").toList();
+                for (const auto& stream : streams) {
+                    const auto stats = stream.toMap();
+                    if (stats.value("bitrateBps").toDouble() > 0 && !stats.value("codec").toString().isEmpty() &&
+                        stats.value("resolution").toString() == QString::fromUtf8("64 × 48")) return true;
+                }
+            }
+        }
+        return false;
+    }, feed)) {
+        std::cerr << "Live RTP diagnostics or room bandwidth did not become available\n";
+        std::cerr << QJsonDocument(QJsonObject::fromVariantMap(receiver.roomStatistics())).toJson().constData();
+        for (int row = 0; row < receiver.participants()->rowCount(); ++row)
+            std::cerr << QJsonDocument(QJsonArray::fromVariantList(receiver.participants()->data(
+                receiver.participants()->index(row), ParticipantModel::RtcTracksRole).toList())).toJson().constData();
+        return 16;
+    }
     const auto cameraId = videoId;
     publish.source = livekit::core::TrackSource::ScreenShare;
     if (!room->GetLocalParticipant()->PublishTrack(sharedScreen.get(), publish)) return 12;
@@ -107,6 +136,7 @@ int main(int argc, char* argv[]) {
     if (receiver.cameraEnabled() || receiver.microphoneEnabled()) return 8;
     receiver.leave();
     if (!waitFor([&] { return receiver.connectionState() == "disconnected"; })) return 9;
+    if (!receiver.roomStatistics().isEmpty() || receiver.participants()->rowCount() != 0) return 17;
     sharedScreen.reset(); track.reset(); source.reset(); room->Disconnect();
     std::cout << "Camera and screen publication, decoding, Qt delivery, simultaneous tracks and cleanup passed\n";
     return 0;

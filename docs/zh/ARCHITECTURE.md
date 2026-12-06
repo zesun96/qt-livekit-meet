@@ -30,6 +30,13 @@ Qt 每 33 ms 轮询，通过 `QQuickPaintedItem` 渲染 RGBA 图像。
 Windows 构建中的 GDI 适配移除了 ScreenCaptureLite 修改持久化动画设置的操作，
 窗口标题使用原生 Unicode 读取。共享过程中每 500 ms 检查来源是否仍可用。
 
+## 统计
+
+房间工作线程每秒采样 RTP 计数。`RtcStatistics` 按轨道 SID 和 RTP ID 保存历史，
+计算码率和接收丢包率，移除已消失的流。重连和清理会重置历史。
+本地轨道与远端订阅快照转换为只包含值的 QVariant 映射，SDK 对象保留在工作线程。
+参与者连接质量采用服务端评分。
+
 ## 版本管理
 
 `VERSION.txt` 保存应用的 `MAJOR.MINOR.PATCH` 版本号。CMake 生成
