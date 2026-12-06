@@ -1,5 +1,6 @@
 #pragma once
 #include "models/ParticipantModel.h"
+#include "models/ChatModel.h"
 #include "media/VideoFrames.h"
 #include <QObject>
 #include <QString>
@@ -13,6 +14,9 @@ struct MeetingMediaState {
     bool camera = false;
     bool canPublishMicrophone = false;
     bool canPublishCamera = false;
+    bool canSendChat = false;
+    bool canPublishScreen = false;
+    bool screenSharing = false;
     bool playback = true;
     QString inputDevice;
     QString outputDevice;
@@ -44,12 +48,22 @@ public:
     void setCameraEnabled(bool enabled);
     void setAudioPlaybackEnabled(bool enabled);
     void selectDevice(const QString& kind, const QString& id);
+    QVariantList screenSources() const { return m_screenSources; }
+    void refreshScreenSources();
+    void startScreenShare(const QString& sourceId);
+    void stopScreenShare();
+    bool sendChatMessage(const QString& text);
+    bool chatSending() const { return m_chatSending; }
 signals:
     void stateChanged(LiveKitSession::State state);
     void participantsChanged(const QString& roomName, const QList<MeetingParticipant>& participants);
     void errorOccurred(const QString& message);
     void mediaChanged();
     void devicesChanged();
+    void chatMessageReceived(const MeetingChatMessage& message);
+    void chatSendingChanged();
+    void chatMessageSent();
+    void screenSourcesChanged();
 private:
     struct Backend;
     void setState(State state);
@@ -57,9 +71,12 @@ private:
     VideoFrames m_videoFrames;
     MeetingMediaState m_media;
     bool m_mediaBusy = false;
+    bool m_chatSending = false;
+    QString m_localIdentity;
     QVariantList m_audioInputs;
     QVariantList m_audioOutputs;
     QVariantList m_cameras;
+    QVariantList m_screenSources;
     Backend* m_backend;
     QThread m_thread;
     std::atomic<quint64> m_generation{0};

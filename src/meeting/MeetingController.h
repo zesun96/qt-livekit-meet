@@ -30,6 +30,17 @@ class MeetingController final : public QObject {
     Q_PROPERTY(QString audioInputDevice READ audioInputDevice NOTIFY mediaChanged)
     Q_PROPERTY(QString audioOutputDevice READ audioOutputDevice NOTIFY mediaChanged)
     Q_PROPERTY(QString cameraDevice READ cameraDevice NOTIFY mediaChanged)
+    Q_PROPERTY(ChatModel* messages READ messages CONSTANT)
+    Q_PROPERTY(bool chatOpen READ chatOpen NOTIFY chatStateChanged)
+    Q_PROPERTY(int unreadMessages READ unreadMessages NOTIFY chatStateChanged)
+    Q_PROPERTY(bool chatSending READ chatSending NOTIFY chatStateChanged)
+    Q_PROPERTY(bool canSendChat READ canSendChat NOTIFY mediaChanged)
+    Q_PROPERTY(bool screenSharing READ screenSharing NOTIFY mediaChanged)
+    Q_PROPERTY(bool canPublishScreen READ canPublishScreen NOTIFY mediaChanged)
+    Q_PROPERTY(QVariantList screenSources READ screenSources NOTIFY screenSourcesChanged)
+    Q_PROPERTY(QVariantList screenShares READ screenShares NOTIFY presentationChanged)
+    Q_PROPERTY(QString activeScreenTrack READ activeScreenTrack NOTIFY presentationChanged)
+    Q_PROPERTY(QString activePresenter READ activePresenter NOTIFY presentationChanged)
 
 public:
     explicit MeetingController(QObject* parent = nullptr);
@@ -56,6 +67,17 @@ public:
     QString audioInputDevice() const { return m_session.media().inputDevice; }
     QString audioOutputDevice() const { return m_session.media().outputDevice; }
     QString cameraDevice() const { return m_session.media().cameraDevice; }
+    ChatModel* messages() { return &m_chat; }
+    bool chatOpen() const { return m_chatOpen; }
+    int unreadMessages() const { return m_unreadMessages; }
+    bool chatSending() const { return m_session.chatSending(); }
+    bool canSendChat() const { return m_session.media().canSendChat; }
+    bool screenSharing() const { return m_session.media().screenSharing; }
+    bool canPublishScreen() const { return m_session.media().canPublishScreen; }
+    QVariantList screenSources() const { return m_session.screenSources(); }
+    QVariantList screenShares() const { return m_screenShares; }
+    QString activeScreenTrack() const { return m_activeScreenTrack; }
+    QString activePresenter() const;
 
     void preview(const QString& roomName, const QString& displayName);
     Q_INVOKABLE void join(const QString& url, const QString& token);
@@ -66,17 +88,33 @@ public:
     Q_INVOKABLE void setCameraEnabled(bool enabled) { clearError(); m_session.setCameraEnabled(enabled); }
     Q_INVOKABLE void setAudioPlaybackEnabled(bool enabled) { clearError(); m_session.setAudioPlaybackEnabled(enabled); }
     Q_INVOKABLE void selectDevice(const QString& kind, const QString& id) { clearError(); m_session.selectDevice(kind, id); }
+    Q_INVOKABLE bool sendChatMessage(const QString& text) { clearError(); return m_session.sendChatMessage(text); }
+    Q_INVOKABLE void setChatOpen(bool open);
+    Q_INVOKABLE void refreshScreenSources() { m_session.refreshScreenSources(); }
+    Q_INVOKABLE void startScreenShare(const QString& sourceId) { clearError(); m_session.startScreenShare(sourceId); }
+    Q_INVOKABLE void stopScreenShare() { clearError(); m_session.stopScreenShare(); }
+    Q_INVOKABLE void selectScreenShare(const QString& track);
 
 signals:
     void stateChanged();
     void errorChanged();
     void mediaChanged();
     void devicesChanged();
+    void chatStateChanged();
+    void chatMessageSent();
+    void screenSourcesChanged();
+    void presentationChanged();
 
 private:
     void setError(const QString& message);
+    void refreshPresentation();
     LiveKitSession m_session;
     ParticipantModel m_participants;
+    ChatModel m_chat;
+    bool m_chatOpen = false;
+    int m_unreadMessages = 0;
+    QVariantList m_screenShares;
+    QString m_activeScreenTrack;
     QString m_roomName;
     QString m_errorMessage;
     bool m_inPreview = false;

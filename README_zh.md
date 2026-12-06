@@ -2,9 +2,9 @@
 
 [English](README.md) | 简体中文
 
-基于 Qt 和 [livekit-client-cpp](https://github.com/zesun96/livekit-client-cpp) 开发的桌面视频会议客户端，已支持房间连接、摄像头视频、麦克风发布和远端播放，后续继续实现屏幕共享和会议聊天。
+基于 Qt 和 [livekit-client-cpp](https://github.com/zesun96/livekit-client-cpp) 开发的桌面视频会议客户端，已支持音视频、屏幕共享和会议聊天。
 
-> 启用 SDK 后支持房间连接、设备选择、麦克风／摄像头控制、本地摄像头预览、远端摄像头视频和远端音频播放。入会后主动开启才会开始采集。离线布局测试仍通过 `--preview` 启动；聊天和屏幕共享尚未实现。
+> 启用 SDK 后支持房间连接、设备选择、音视频控制、窗口／显示器共享、共享画面展示和文字聊天。入会后主动开启才会开始采集。离线布局测试仍通过 `--preview` 启动。
 
 ## 项目目标
 
@@ -37,8 +37,8 @@ Qt 负责界面与交互，LiveKit SDK 负责实时媒体链路。采集、音�
 - [x] 会议页：成员列表、多人视频布局、发言状态和操作栏。
 - [x] 音视频：发布本地轨道、订阅远端摄像头、播放远端音频。
 - [x] 会中控制：静音、关闭摄像头、切换设备、开关扬声器和退出会议。
-- [ ] 屏幕共享：选择共享源、开始和停止共享、展示共享画面。
-- [ ] 文字聊天：发送和接收房间消息。
+- [x] 屏幕共享：选择共享源、开始／停止、展示画面和共享源关闭后的清理。
+- [x] 文字聊天：收发消息、未读计数、权限检查和有界内存历史。
 - [x] 状态反馈：连接中、已连接、重连中、退出中、已断开和错误提示。网络恢复尚未进行故障注入验证。
 - [ ] 部署与验证：运行依赖打包、双端互通、重复入退会和资源释放检查。
 
@@ -127,7 +127,13 @@ cmake --preset windows-msvc -DCMAKE_PREFIX_PATH=E:/your/Qt/msvc2022_64
 
 入会页仅有 **Server URL** 和 **Participant token** 两个输入框。房间、身份和显示名称由服务端／Token 提供，客户端不会覆盖姓名；显示名称为空时回退显示参与者身份。HTTP(S)、WS(S) 基础地址会转换为 SDK 使用的 HTTP(S) `/rtc` 地址。Token 不保存、不记录日志，连接前清空输入框。
 
-麦克风和摄像头默认**关闭**。入会后通过 **Devices** 选择麦克风、扬声器或摄像头，再点击操作栏按钮开启采集。关闭采集设备会停止采集并取消发布；扬声器按钮控制远端音频订阅和播放。Token 的发布权限决定哪些采集按钮可用。设备或发布失败的提示显示在会议页。屏幕共享仍暂时禁用。
+麦克风和摄像头默认**关闭**。入会后通过 **Devices** 选择麦克风、扬声器或摄像头，再点击操作栏按钮开启采集。关闭采集设备会停止采集并取消发布；扬声器按钮控制远端音频订阅和播放。Token 的发布权限决定哪些采集按钮可用。设备或发布失败的提示显示在会议页。
+
+点击 **Share screen** 打开窗口／显示器列表，选择来源并点击 **Share** 后才会开始采集。点击 **Stop sharing**、退出会议或关闭来源窗口会结束采集并取消发布。共享画面显示在主区域，摄像头卡片保留在下方；多人共享时可选择查看哪个共享画面。当前只共享视频，不包含系统音频；请求 10 fps、2.5 Mbps，每边尺寸上限 4096 像素。更换来源需先停止共享。
+
+点击 **Chat** 打开消息面板，关闭面板时按钮显示未读数。Enter 发送，Shift+Enter 换行；发送失败保留草稿。发送需要 `canPublishData` 权限，只读成员仍可收消息。最近 500 条记录仅保存在内存中，每条正文最多 8 KiB UTF-8 文本，退出或房间失败后清空。不提供历史记录服务或送达／已读回执。正文和姓名均按纯文本显示。
+
+发送使用标准 `lk.chat` 文本流，可与 JavaScript SDK 的文本流处理器互通。接收支持 `lk.chat` 文本流和旧式结构化 `ChatMessage`；旧式编辑／删除消息会更新原记录。消息 ID 按发送者身份隔离。界面暂不提供编辑、附件或文件发送。
 
 离线会议布局测试通过命令行单独启动：
 
@@ -143,7 +149,7 @@ cmake --preset windows-msvc -DCMAKE_PREFIX_PATH=E:/your/Qt/msvc2022_64
 ctest --test-dir out/build/windows-msvc -C Release --output-on-failure
 ```
 
-SDK 开关两种 Release 构建的三个测试均已通过：控制层／成员模型与帧转换、双输入框入会页及无效输入时清空 Token、`--preview` 启动与退出。预览冒烟测试注入合成帧，确认帧进入 Qt 视频组件且无 QML 警告。这些测试不打开物理设备。
+SDK 开关两种 Release 构建的三个测试均已通过：控制层／模型与帧转换、双输入框入会页、`--preview` 启动与退出。预览冒烟测试注入摄像头／共享画面和聊天数据，检查两个视频组件及 QML 警告。这些测试不打开物理设备、不采集桌面。
 
 ### 不依赖 Qt Quick 的控制层测试
 
@@ -171,7 +177,9 @@ $env:Path = "E:\Qt\6.8.3\msvc2022_64\bin;$env:Path"
 
 已使用本地 `../livekit-client-cpp/out/releases/0.7.0-b89ae1c/_staging/livekit-client-cpp-0.7.0-windows-x64-v143-md-dll` 的 0.7.0 共享库完成构建与验证。构建会复制 SDK 运行 DLL 到应用目录；开发时 Qt DLL 继续使用 Qt 安装目录中的版本，以便正确查找插件。也可通过 `MEET_LIVEKIT_SOURCE_DIR` 指定源码并提供 SDK 的工具链、依赖参数；源码联编本次未验证。
 
-摄像头预览与发布使用同一条 `media-capture` 采集链，同时供给 SDK 视频源和 Qt 渲染。默认 `MEET_MEDIA_CAPTURE_SOURCE_DIR=../media-capture` 复用工作区 CameraCapture／miniaudio 源码，使用与应用一致的 MSVC 动态运行库构建。如果使用已安装的 `media-capture` 包，需清空该选项并指定 `media-capture_DIR`；摄像头库及依赖必须使用相同运行库。源码联编 SDK 时会复用已有的 `media_capture::camera` 目标。
+摄像头和屏幕的预览／发布各自使用单条 `media-capture` 采集链，同时供给 SDK 视频源和 Qt。默认 `MEET_MEDIA_CAPTURE_SOURCE_DIR=../media-capture` 复用工作区 CameraCapture、miniaudio 和 ScreenCaptureLite 源码，使用与应用一致的 MSVC 动态运行库。源码联编 SDK 时需同时启用 `media_capture::camera` 和 `media_capture::screen`。
+
+Windows 必须使用源码 `media-capture`：`cmake/ScreenCaptureDesktopSettings.cmake` 在构建目录生成 GDI 后端副本，移除旧式的持久化窗口动画设置写入，不改动依赖源码目录。选择列表使用原生 Unicode 标题，修正底层 ANSI 标题转小写及本进程标题缺失的问题。每 500 ms 检查来源是否仍可用，窗口关闭即结束共享，不会无限等待其恢复。Windows 预编译采集包无法执行此检查和适配，因此构建时会拒绝。其他平台可清空 `MEET_MEDIA_CAPTURE_SOURCE_DIR` 并指定 `media-capture_DIR` 使用安装包。
 
 房间和设备操作在工作线程执行，成员快照每 100 ms 同步。远端视频使用容量为 1 的拉取队列；帧缓冲仅保留每条活动轨道的最新帧，Qt 每 33 ms 读取。I420／BGRA 转换校验尺寸和各平面边界。摄像头初始请求为 640×360、15 fps，驱动可能协商其他尺寸。当前通过 CPU 转换和 `QQuickPaintedItem` 显示。
 
@@ -187,9 +195,21 @@ cmake --build --preset windows-livekit-release --parallel
 python tests/run_local_integration.py
 ```
 
-脚本使用临时端口启动独立的回环服务，生成随机测试密钥和短期 Token，并在结束时停止自己启动的服务。默认测试不修改主机网络、不打开物理设备。房间测试覆盖 URL／Token 入会、Token 姓名、重复入退会、取消连接、无效凭据、重试、清理和重复身份断开。媒体测试发布合成视频，校验 Qt 帧缓冲中的解码颜色，以及取消发布／重新发布后的画面清理。两类测试均已在本机通过。
+脚本使用临时端口启动独立的回环服务，生成随机测试密钥和短期 Token，并在结束时停止自己启动的服务。默认测试不修改主机网络、不打开物理设备、不采集桌面。房间测试覆盖连接生命周期和清理。媒体测试覆盖合成摄像头／共享画面、双轨道并行和取消发布／重新发布。聊天测试覆盖双向 UTF-8、未读计数、只读 Token、SDK 文本流互通、旧式编辑／删除、话题过滤和退出清理。各类测试均已通过。
 
 未设置 `MEET_TEST_URL`、`MEET_TEST_TOKEN_A`、`MEET_TEST_TOKEN_B` 时，集成用例会明确跳过。手动提供的两个 Token 必须属于同一房间的不同身份，显示名称分别为 `Token A` 和 `Token B`，与脚本测试数据一致；无需更新元数据权限。
+
+脚本还生成禁止发布及数据发布的 `MEET_TEST_TOKEN_C`，用于只读聊天权限断言。手动测试可不提供，省略对应部分。
+
+### 专用窗口共享测试
+
+通知用户将短暂显示专用测试窗口后运行：
+
+```powershell
+python tests/run_local_integration.py --screen
+```
+
+该可选测试只采集自己创建的窗口，发布到临时回环房间，验证选择来源、本地／远端像素颜色、停止／重启和关闭窗口后的自动清理。单独运行 CTest 用例需设置 `MEET_TEST_SCREEN_CAPTURE=1` 和连接变量。Windows 测试已在沙箱外通过，耗时约 4 秒；只读检查确认适配后的后端不会改变测试前的窗口动画设置。整块显示器共享已实现，但该测试未覆盖。
 
 ### 真实媒体设备测试
 

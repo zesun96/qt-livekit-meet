@@ -2,9 +2,9 @@
 
 English | [简体中文](README_zh.md)
 
-A desktop video meeting client built with Qt and [livekit-client-cpp](https://github.com/zesun96/livekit-client-cpp), with room connections, camera video, microphone publication, and remote playback. Screen sharing and meeting chat are planned.
+A desktop video meeting client built with Qt and [livekit-client-cpp](https://github.com/zesun96/livekit-client-cpp), with audio/video, screen sharing, and meeting chat.
 
-> SDK-enabled builds support room connections, device selection, microphone/camera controls, local camera preview, remote camera video, and remote audio playback. Capture starts only when explicitly enabled after joining. Offline layout testing remains available through `--preview`. Chat and screen sharing are not implemented.
+> SDK-enabled builds support room connections, device selection, audio/video controls, window/display sharing, shared-content presentation, and text chat. Capture starts only when explicitly enabled after joining. Offline layout testing remains available through `--preview`.
 
 ## Goals
 
@@ -37,8 +37,8 @@ Qt handles presentation and interaction, while the LiveKit SDK handles real-time
 - [x] Meeting page: participant list, multiparty video layout, speaking indicators, and controls.
 - [x] Audio and video: local track publication, remote camera subscriptions, and remote audio playback.
 - [x] Meeting controls: mute, camera toggle, device switching, speaker toggle, and leave.
-- [ ] Screen sharing: source selection, start and stop controls, and shared content display.
-- [ ] Text chat: send and receive room messages.
+- [x] Screen sharing: source selection, start/stop, shared content display, and source-close cleanup.
+- [x] Text chat: send/receive, unread counts, permission checks, and bounded in-memory history.
 - [x] Status feedback: connecting, connected, reconnecting, leaving, disconnected, and errors. Network recovery has not been fault-injection tested.
 - [ ] Deployment and validation: runtime packaging, interoperability, repeated join/leave cycles, and resource cleanup.
 
@@ -129,7 +129,13 @@ cmake --preset windows-msvc -DCMAKE_PREFIX_PATH=E:/your/Qt/msvc2022_64
 
 The join page has only **Server URL** and **Participant token**. The server/token supplies the room, identity, and display name; the client does not override the name. An empty display name falls back to the participant identity. HTTP(S) and WS(S) base URLs are normalized to the SDK's HTTP(S) `/rtc` endpoint. Tokens are not saved or logged and the token field is cleared before joining.
 
-Microphone and camera start **off**. After joining, use **Devices** to select a microphone, speaker, or camera, then enable capture from the meeting toolbar. Turning a capture device off stops it and unpublishes the track. The speaker toggle controls remote audio subscription/playback. Token publication permissions determine which capture controls are available. Device and publication errors appear on the meeting page. Screen sharing is still disabled.
+Microphone and camera start **off**. After joining, use **Devices** to select a microphone, speaker, or camera, then enable capture from the meeting toolbar. Turning a capture device off stops it and unpublishes the track. The speaker toggle controls remote audio subscription/playback. Token publication permissions determine which capture controls are available. Device and publication errors appear on the meeting page.
+
+**Share screen** opens a window/display picker; capture starts only after selecting a source and choosing **Share**. **Stop sharing**, leaving, or closing the source ends capture and unpublishes it. Shared content occupies the main stage while camera tiles remain below. A presenter selector appears when multiple people share. Sharing currently sends video without system audio, requests 10 fps at 2.5 Mbps, and supports source dimensions up to 4096 pixels per side. Stop sharing before selecting a different source.
+
+**Chat** opens the message panel; its button shows unread messages while closed. Enter sends and Shift+Enter inserts a newline. A failed send keeps the draft. Chat requires `canPublishData`; read-only participants can still receive messages. The client retains the latest 500 messages in memory, limits each message to 8 KiB of UTF-8 text, and clears history when leaving or the room fails. It has no history service or delivery/read receipts. Messages and names render as plain text.
+
+Outgoing chat uses standard `lk.chat` text streams, compatible with JavaScript SDK text-stream handlers. Incoming `lk.chat` text streams and legacy structured `ChatMessage` packets are supported; legacy edits/deletions update existing rows. Message IDs are scoped to the sender identity. Editing, attachments, and file sending are not exposed in this UI.
 
 To test the offline meeting layout, launch the application separately with:
 
@@ -145,7 +151,7 @@ The UI requires Qt Quick and Quick Controls; a directory containing only Qt Core
 ctest --test-dir out/build/windows-msvc -C Release --output-on-failure
 ```
 
-All three tests passed in Release with SDK support off and on: controller/model and frame conversion behavior, the two-field join form with token clearing on invalid input, and `--preview` startup/exit. The preview smoke test supplies a synthetic frame and verifies it reaches the Qt video item without QML warnings. These tests do not open physical devices.
+All three tests passed in Release with SDK support off and on: controller/models and frame conversion, the two-field join form, and `--preview` startup/exit. The preview smoke test supplies camera/shared-screen frames and chat fixtures, verifies both video items, and checks for QML warnings. These tests do not open physical devices or capture the desktop.
 
 ### Test the controller without Qt Quick
 
@@ -173,7 +179,9 @@ $env:Path = "E:\Qt\6.8.3\msvc2022_64\bin;$env:Path"
 
 The local 0.7.0 shared SDK at `../livekit-client-cpp/out/releases/0.7.0-b89ae1c/_staging/livekit-client-cpp-0.7.0-windows-x64-v143-md-dll` was used successfully. The build copies SDK runtime DLLs beside the application. Qt DLLs remain in the Qt installation during development so Qt can locate its plugins. Alternatively, set `MEET_LIVEKIT_SOURCE_DIR` for source integration and supply the SDK's toolchain/dependency options; source integration has not been validated here.
 
-Camera preview/publication uses one `media-capture` camera feeding an SDK video source and the Qt renderer. The default `MEET_MEDIA_CAPTURE_SOURCE_DIR=../media-capture` reuses workspace CameraCapture/miniaudio sources, built with the application's dynamic MSVC runtime. To use an installed `media-capture` package instead, clear that option and set `media-capture_DIR`; its camera library and dependencies must use the same runtime. Source SDK integration reuses an existing `media_capture::camera` target when available.
+Camera and screen preview/publication each use a single `media-capture` pipeline feeding an SDK video source and Qt. The default `MEET_MEDIA_CAPTURE_SOURCE_DIR=../media-capture` reuses workspace CameraCapture, miniaudio, and ScreenCaptureLite sources with the application's dynamic MSVC runtime. Source SDK builds must enable both `media_capture::camera` and `media_capture::screen`.
+
+On Windows, source `media-capture` is required: `cmake/ScreenCaptureDesktopSettings.cmake` compiles a build-directory copy of the GDI backend with its legacy persistent window-animation setting write removed. The dependency checkout is unchanged. Native Unicode captions replace the backend's lowercased ANSI/empty own-process titles in the picker. Available sources are checked every 500 ms so closing a window ends sharing instead of waiting indefinitely for it to return. Prebuilt Windows capture packages are rejected because this adapter cannot inspect them. On other platforms an installed package may be selected by clearing `MEET_MEDIA_CAPTURE_SOURCE_DIR` and setting `media-capture_DIR`.
 
 Room and device operations run on a worker thread. Participant snapshots update Qt models every 100 ms. Remote video uses pull streams with capacity one; the frame store retains only the latest frame per active track, and Qt polls it every 33 ms. I420/BGRA conversion validates dimensions and plane bounds. Initial camera capture requests 640×360 at 15 fps; drivers may negotiate another size. Rendering currently uses CPU conversion and `QQuickPaintedItem`.
 
@@ -189,9 +197,21 @@ cmake --build --preset windows-livekit-release --parallel
 python tests/run_local_integration.py
 ```
 
-The runner starts an isolated loopback server on temporary ports, generates short-lived tokens with a random test-only secret, and always stops its server. Default tests do not change host networking or open physical devices. Room tests cover URL/token-only joining, token names, repeated join/leave, cancellation, invalid credentials, retry, cleanup, and duplicate-identity disconnection. The media test publishes synthetic video, checks the decoded colors in the Qt frame store, and verifies unpublish/republish cleanup. Both passed locally.
+The runner starts an isolated loopback server on temporary ports, generates short-lived tokens with a random test-only secret, and always stops its server. Default tests do not change host networking, open physical devices, or capture the desktop. Room tests cover connection lifecycle and cleanup. Media tests verify synthetic camera/screen frames, simultaneous tracks, and unpublish/republish cleanup. Chat tests cover bidirectional UTF-8, unread counts, a read-only token, SDK text-stream interoperability, legacy edits/deletions, topic filtering, and history cleanup. All passed locally.
 
 Without `MEET_TEST_URL`, `MEET_TEST_TOKEN_A`, and `MEET_TEST_TOKEN_B`, integration cases explicitly skip. Manually supplied tokens must use distinct identities in the same room and display names `Token A` and `Token B`, matching the runner's fixtures. Metadata-update permission is not required.
+
+The runner also creates `MEET_TEST_TOKEN_C` with publishing/data publishing disabled for the read-only chat assertions. Manual runs may omit it, skipping that portion.
+
+### Controlled window-sharing test
+
+After notifying the user that a dedicated test window will appear, run:
+
+```powershell
+python tests/run_local_integration.py --screen
+```
+
+This opt-in test captures only its own generated window and publishes to the temporary loopback room. It verifies source selection, local/remote pixel colors, stop/restart, and automatic cleanup when the source closes. The standalone CTest case requires `MEET_TEST_SCREEN_CAPTURE=1` plus the connection variables. The Windows test passed outside the sandbox in about 4 seconds; a read-only check confirmed window-animation settings were unchanged by the adapted backend. Whole-monitor sharing is implemented but has not been exercised by this test.
 
 ### Physical media test
 

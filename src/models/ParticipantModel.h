@@ -11,6 +11,8 @@ struct MeetingParticipant {
     bool microphoneEnabled = false;
     bool cameraEnabled = false;
     QString videoTrack;
+    bool screenSharing = false;
+    QString screenTrack;
     bool operator==(const MeetingParticipant&) const = default;
 };
 
@@ -18,7 +20,7 @@ class ParticipantModel final : public QAbstractListModel {
     Q_OBJECT
 public:
     enum Role { IdentityRole = Qt::UserRole + 1, DisplayNameRole, IsLocalRole, SpeakingRole,
-                MicrophoneEnabledRole, CameraEnabledRole, VideoTrackRole };
+                MicrophoneEnabledRole, CameraEnabledRole, VideoTrackRole, ScreenSharingRole, ScreenTrackRole };
     explicit ParticipantModel(QObject* parent = nullptr);
     int rowCount(const QModelIndex& parent = {}) const override;
     QVariant data(const QModelIndex& index, int role) const override;

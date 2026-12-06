@@ -109,5 +109,50 @@ int main(int argc, char* argv[]) {
           "Latest-frame replacement must preserve frames already held by the renderer");
     frames.remove("video");
     check(!frames.get("video") && held->rgba.size() == 16, "Track removal must release only stored frames");
+    ChatModel chat;
+    MeetingChatMessage first{"id", "alice", "Alice", "<b>Plain text</b>", 1000};
+    check(chat.upsert(first) == ChatModel::Change::Added && chat.rowCount() == 1,
+          "New chat messages must be appended");
+    check(chat.upsert(first) == ChatModel::Change::Ignored && chat.rowCount() == 1,
+          "Duplicate chat IDs from one sender must not append twice");
+    auto edit = first;
+    edit.body = "Edited"; edit.editTimestamp = 2000;
+    check(chat.upsert(edit) == ChatModel::Change::Updated &&
+          chat.data(chat.index(0), ChatModel::BodyRole) == "Edited", "Edits must update existing messages");
+    edit.editTimestamp = 1500; edit.body = "Stale";
+    check(chat.upsert(edit) == ChatModel::Change::Ignored,
+          "Out-of-order edits must not overwrite newer content");
+    edit.editTimestamp = 3000; edit.deleted = true;
+    chat.upsert(edit);
+    check(chat.data(chat.index(0), ChatModel::DeletedRole).toBool() &&
+          chat.data(chat.index(0), ChatModel::BodyRole).toString().isEmpty(),
+          "Deleted chat content must be removed");
+    first.senderIdentity = "bob";
+    check(chat.upsert(first) == ChatModel::Change::Added && chat.rowCount() == 2,
+          "Different senders must not overwrite each other's message IDs");
+    first.id = "oversized"; first.body = QString(ChatModel::MaxMessageBytes + 1, 'x');
+    check(chat.upsert(first) == ChatModel::Change::Ignored, "Oversized received messages must be rejected");
+    for (int i = 0; i < ChatModel::MaxMessages + 5; ++i) {
+        chat.upsert({QString::number(i), "alice", {}, "message", 1000 + i});
+    }
+    check(chat.rowCount() == ChatModel::MaxMessages &&
+          chat.data(chat.index(0), ChatModel::MessageIdRole) == "5", "Chat history must remain bounded");
+    controller.messages()->upsert({"preview", "local", {}, "Preview message", 1000});
+    controller.setChatOpen(true);
+    check(!controller.sendChatMessage("offline") && !controller.chatSending(),
+          "Offline chat must fail explicitly without faking a sent message");
+    controller.leave();
+    check(controller.messages()->rowCount() == 0 && !controller.chatOpen() && controller.unreadMessages() == 0,
+          "Leaving must clear chat history and unread state");
+    controller.participants()->synchronize({{"local", "Alice", true, false, false, false, {}, true, "local-screen"},
+                                           {"remote", "Bob", false, false, false, false, {}, true, "remote-screen"}});
+    controller.selectScreenShare("remote-screen");
+    check(controller.screenShares().size() == 2 && controller.activeScreenTrack() == "remote-screen" &&
+          controller.activePresenter() == "Bob", "Multiple shared screens must be selectable by track ID");
+    controller.selectScreenShare("invalid-screen");
+    check(controller.activeScreenTrack() == "remote-screen", "Invalid shared screen selection must be ignored");
+    controller.leave();
+    check(controller.activeScreenTrack().isEmpty() && controller.screenShares().isEmpty(),
+          "Leaving must clear shared screen presentation state");
     return failures == 0 ? 0 : 1;
 }

@@ -21,7 +21,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=project / "out/build/windows-livekit")
     parser.add_argument("--config", default="Release")
-    parser.add_argument("--hardware", action="store_true", help="Opt in to physical microphone, camera and silent speaker tests; run outside the sandbox")
+    physical = parser.add_mutually_exclusive_group()
+    physical.add_argument("--hardware", action="store_true", help="Opt in to physical microphone, camera and silent speaker tests; run outside the sandbox")
+    physical.add_argument("--screen", action="store_true", help="Capture and share a dedicated test window on the local desktop")
     parser.add_argument("--input-device", default="")
     parser.add_argument("--output-device", default="")
     parser.add_argument("--camera-device", default="")
@@ -34,6 +36,10 @@ def main():
         env["MEET_TEST_INPUT_DEVICE"] = args.input_device
         env["MEET_TEST_OUTPUT_DEVICE"] = args.output_device
         env["MEET_TEST_CAMERA_DEVICE"] = args.camera_device
+    if args.screen:
+        env["MEET_TEST_SCREEN_CAPTURE"] = "1"
+        env["QT_QUICK_BACKEND"] = "software"
+        env.pop("QT_QPA_PLATFORM", None)
     port, tcp_port, udp_port = free_port(), free_port(), free_port()
     env["LIVEKIT_API_KEY"] = "qt-meet-test"
     env["LIVEKIT_API_SECRET"] = secrets.token_hex(32)
@@ -51,10 +57,13 @@ logging:
 """
     room = "qt-meet-" + secrets.token_hex(6)
     env["MEET_TEST_URL"] = f"ws://127.0.0.1:{port}/"  # Also exercises endpoint normalization.
-    for suffix in ("A", "B"):
-        result = subprocess.run([str(args.cli), "token", "create", "--join", "--room", room,
+    for suffix in ("A", "B", "C"):
+        command = [str(args.cli), "token", "create", "--join", "--room", room,
                                  "--identity", "qt-" + suffix, "--name", "Token " + suffix,
-                                 "--valid-for", "5m", "--token-only"],
+                                 "--valid-for", "5m", "--token-only"]
+        if suffix == "C":
+            command += ["--grant", '{"canPublishData":false,"canPublish":false}']
+        result = subprocess.run(command,
                                 env=env, capture_output=True, text=True, check=True)
         env["MEET_TEST_TOKEN_" + suffix] = result.stdout.strip()
     # Keep server output private: on failure it may contain request details.
@@ -73,7 +82,7 @@ logging:
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Local test server readiness timed out")
                     time.sleep(0.1)
-            pattern = "^meet_hardware_integration$" if args.hardware else "^meet_(room|media)_integration$"
+            pattern = "^meet_hardware_integration$" if args.hardware else "^meet_screen_integration$" if args.screen else "^meet_(room|media|chat)_integration$"
             result = subprocess.run(["ctest", "--test-dir", str(args.build_dir), "-C", args.config,
                                      "-R", pattern, "--no-tests=error", "--output-on-failure"],
                                     env=env, timeout=250)

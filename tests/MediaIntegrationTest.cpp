@@ -56,6 +56,7 @@ int main(int argc, char* argv[]) {
     };
     feed();
     auto track = room->GetLocalParticipant()->CreateLocalVideoTrackUnique("synthetic-camera", source.get());
+    auto sharedScreen = room->GetLocalParticipant()->CreateLocalVideoTrackUnique("synthetic-screen", source.get());
     struct DisconnectBeforeTrackDestruction {
         livekit::core::RoomInterface& room;
         ~DisconnectBeforeTrackDestruction() { room.Disconnect(); }
@@ -86,12 +87,27 @@ int main(int argc, char* argv[]) {
         if (!room->GetLocalParticipant()->UnpublishTrack(track.get(), false)) return 5;
         if (!waitFor([&] { return !receiver.videoFrames()->get(previous); })) return 6;
     }
+    if (!room->GetLocalParticipant()->PublishTrack(track.get(), publish)) return 10;
+    if (!waitFor(received, feed)) return 11;
+    const auto cameraId = videoId;
+    publish.source = livekit::core::TrackSource::ScreenShare;
+    if (!room->GetLocalParticipant()->PublishTrack(sharedScreen.get(), publish)) return 12;
+    if (!waitFor([&] {
+        return receiver.screenShares().size() == 1 && !receiver.activeScreenTrack().isEmpty() &&
+               bool(receiver.videoFrames()->get(receiver.activeScreenTrack()));
+    }, feed)) return 13;
+    const auto screenId = receiver.activeScreenTrack();
+    if (screenId == cameraId || !receiver.videoFrames()->get(cameraId)) return 14;
+    if (!room->GetLocalParticipant()->UnpublishTrack(sharedScreen.get(), false) ||
+        !waitFor([&] { return receiver.screenShares().isEmpty() && receiver.activeScreenTrack().isEmpty() &&
+            !receiver.videoFrames()->get(screenId); }, feed) || !receiver.videoFrames()->get(cameraId)) return 15;
+    room->GetLocalParticipant()->UnpublishTrack(track.get(), false);
     receiver.selectDevice("camera", "missing-test-device");
     if (!waitFor([&] { return !receiver.mediaBusy() && !receiver.errorMessage().isEmpty(); })) return 7;
     if (receiver.cameraEnabled() || receiver.microphoneEnabled()) return 8;
     receiver.leave();
     if (!waitFor([&] { return receiver.connectionState() == "disconnected"; })) return 9;
-    track.reset(); source.reset(); room->Disconnect();
-    std::cout << "Synthetic video publication, decoding, Qt frame delivery and track cleanup passed\n";
+    sharedScreen.reset(); track.reset(); source.reset(); room->Disconnect();
+    std::cout << "Camera and screen publication, decoding, Qt delivery, simultaneous tracks and cleanup passed\n";
     return 0;
 }

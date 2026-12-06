@@ -56,6 +56,7 @@ Rectangle {
         anchors.margins: 20
         text: tile.participantName + (tile.localParticipant ? qsTr(" (You)") : "")
               + (tile.microphoneOn ? "" : qsTr(" · Mic off"))
+        textFormat: Text.PlainText
         font.pixelSize: 16
         elide: Text.ElideRight
     }

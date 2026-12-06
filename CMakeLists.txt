@@ -27,6 +27,8 @@ add_library(meet_core STATIC
   src/meeting/MeetingController.h
   src/models/ParticipantModel.cpp
   src/models/ParticipantModel.h
+  src/models/ChatModel.cpp
+  src/models/ChatModel.h
 )
 target_include_directories(meet_core PUBLIC src)
 target_link_libraries(meet_core PUBLIC Qt6::Core)
@@ -59,24 +61,32 @@ if(MEET_WITH_LIVEKIT)
       endif()
     endforeach()
   endif()
-  if(NOT TARGET media_capture::camera)
+  if(NOT TARGET media_capture::camera OR NOT TARGET media_capture::screen)
+    if(TARGET media_capture::camera)
+      message(FATAL_ERROR "Enable MEDIA_CAPTURE_BUILD_SCREEN in the source SDK configuration")
+    endif()
     if(MEET_MEDIA_CAPTURE_SOURCE_DIR)
       set(MEDIA_CAPTURE_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
       set(MEDIA_CAPTURE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
       set(MEDIA_CAPTURE_BUILD_CAMERA ON CACHE BOOL "" FORCE)
-      set(MEDIA_CAPTURE_BUILD_SCREEN OFF CACHE BOOL "" FORCE)
+      set(MEDIA_CAPTURE_BUILD_SCREEN ON CACHE BOOL "" FORCE)
       if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../others/miniaudio/miniaudio.h")
         set(MEDIA_CAPTURE_MINIAUDIO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../others/miniaudio" CACHE PATH "")
       endif()
       if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../others/CameraCapture/CMakeLists.txt")
         set(MEDIA_CAPTURE_CAMERA_CAPTURE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../others/CameraCapture" CACHE PATH "")
       endif()
+      if(NOT MEDIA_CAPTURE_SCREEN_CAPTURE_LITE_ROOT AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../others/screen_capture_lite/CMakeLists.txt")
+        set(MEDIA_CAPTURE_SCREEN_CAPTURE_LITE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../others/screen_capture_lite" CACHE PATH "" FORCE)
+      endif()
       add_subdirectory("${MEET_MEDIA_CAPTURE_SOURCE_DIR}" media-capture EXCLUDE_FROM_ALL)
     else()
       find_package(media-capture CONFIG REQUIRED)
     endif()
   endif()
-  target_link_libraries(meet_core PRIVATE media_capture::camera)
+  target_link_libraries(meet_core PRIVATE media_capture::camera media_capture::screen)
+  include(cmake/ScreenCaptureDesktopSettings.cmake)
+  meet_preserve_desktop_settings()
   target_compile_definitions(meet_core PRIVATE MEET_WITH_LIVEKIT=1)
   if(WIN32)
     get_target_property(meet_sdk_type ${meet_sdk_target} TYPE)
@@ -101,6 +111,8 @@ if(MEET_BUILD_UI)
       qml/pages/JoinPage.qml
       qml/pages/MeetingPage.qml
       qml/components/ParticipantTile.qml
+      qml/components/ChatPanel.qml
+      qml/components/ScreenSourceDialog.qml
   )
   set_target_properties(qt_livekit_meet PROPERTIES WIN32_EXECUTABLE TRUE)
   if(WIN32 AND meet_sdk_runtime_dlls)
@@ -143,10 +155,20 @@ if(BUILD_TESTING)
     qt_add_executable(meet_media_integration tests/MediaIntegrationTest.cpp)
     target_link_libraries(meet_media_integration PRIVATE meet_core ${meet_sdk_target})
     add_test(NAME meet_media_integration COMMAND meet_media_integration)
+    qt_add_executable(meet_chat_integration tests/ChatIntegrationTest.cpp)
+    target_link_libraries(meet_chat_integration PRIVATE meet_core ${meet_sdk_target})
+    add_test(NAME meet_chat_integration COMMAND meet_chat_integration)
     qt_add_executable(meet_hardware_integration tests/HardwareMediaTest.cpp)
     target_link_libraries(meet_hardware_integration PRIVATE meet_core ${meet_sdk_target})
     add_test(NAME meet_hardware_integration COMMAND meet_hardware_integration)
-    set_tests_properties(meet_room_integration meet_media_integration PROPERTIES
+    if(MEET_BUILD_UI)
+      qt_add_executable(meet_screen_integration tests/ScreenIntegrationTest.cpp)
+      target_link_libraries(meet_screen_integration PRIVATE meet_core Qt6::Quick)
+      add_test(NAME meet_screen_integration COMMAND meet_screen_integration)
+      set_tests_properties(meet_screen_integration PROPERTIES
+        LABELS "integration;screen" SKIP_RETURN_CODE 77 TIMEOUT 90)
+    endif()
+    set_tests_properties(meet_room_integration meet_media_integration meet_chat_integration PROPERTIES
       LABELS integration SKIP_RETURN_CODE 77 TIMEOUT 120)
     set_tests_properties(meet_hardware_integration PROPERTIES
       LABELS "integration;hardware" SKIP_RETURN_CODE 77 TIMEOUT 120)
@@ -167,8 +189,12 @@ if(BUILD_TESTING)
     endif()
     set_tests_properties(meet_core_tests PROPERTIES ENVIRONMENT_MODIFICATION "${meet_test_environment}")
     if(MEET_BUILD_INTEGRATION_TESTS)
-      set_tests_properties(meet_room_integration meet_media_integration meet_hardware_integration PROPERTIES
+      set_tests_properties(meet_room_integration meet_media_integration meet_chat_integration meet_hardware_integration PROPERTIES
         ENVIRONMENT_MODIFICATION "${meet_test_environment}")
+      if(MEET_BUILD_UI)
+        set_tests_properties(meet_screen_integration PROPERTIES
+          ENVIRONMENT_MODIFICATION "${meet_test_environment}")
+      endif()
     endif()
     if(MEET_BUILD_UI)
       set_tests_properties(meet_ui_smoke meet_preview_smoke PROPERTIES

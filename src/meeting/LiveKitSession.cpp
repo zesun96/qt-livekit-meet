@@ -3,12 +3,57 @@
 #include <QTimer>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <map>
 #include <set>
 #include <algorithm>
 #ifdef MEET_WITH_LIVEKIT
 #include <livekit/core/livekit_client.h>
 #include <media_capture/camera_capture.h>
+#include <media_capture/screen_capture.h>
+#include <media_capture/screen_source.h>
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+namespace {
+std::vector<media_capture::ScreenSourceInfo> screenSourcesWithTitles() {
+    auto sources = media_capture::EnumerateScreenSources();
+#ifdef Q_OS_WIN
+    // ScreenCaptureLite lowercases ANSI titles and leaves this process's
+    // titles empty. Read Unicode captions without waiting indefinitely on UI threads.
+    for (auto& source : sources) {
+        if (source.kind != media_capture::ScreenSourceKind::Window) continue;
+        bool ok = false;
+        const auto id = QString::fromStdString(source.id).mid(7).toULongLong(&ok);
+        if (!ok) continue;
+        const auto window = reinterpret_cast<HWND>(static_cast<uintptr_t>(id));
+        std::array<wchar_t, 512> title{};
+        DWORD process = 0;
+        GetWindowThreadProcessId(window, &process);
+        if (process == GetCurrentProcessId()) {
+            DWORD_PTR length = 0;
+            SendMessageTimeoutW(window, WM_GETTEXT, title.size(), reinterpret_cast<LPARAM>(title.data()),
+                                SMTO_ABORTIFHUNG | SMTO_BLOCK, 50, &length);
+        } else GetWindowTextW(window, title.data(), static_cast<int>(title.size()));
+        title.back() = L'\0';
+        const auto label = QString::fromWCharArray(title.data()).trimmed();
+        if (!label.isEmpty()) source.label = label.toStdString();
+        else source.label = "Window " + std::to_string(id);
+    }
+#endif
+    return sources;
+}
+std::optional<MeetingChatMessage> copyChat(const livekit::core::ChatMessage& message) {
+    if (message.message.size() > ChatModel::MaxMessageBytes || message.id.size() > 256 ||
+        message.participant_identity.size() > 512) return std::nullopt;
+    return MeetingChatMessage{QString::fromStdString(message.id),
+        QString::fromStdString(message.participant_identity), {}, QString::fromStdString(message.message),
+        message.timestamp, message.edit_timestamp.value_or(0), message.deleted, false};
+}
+}
 #endif
 
 // Room operations and teardown run on one worker. SDK pointers never cross
@@ -40,6 +85,7 @@ struct LiveKitSession::Backend final : QObject {
 #ifdef MEET_WITH_LIVEKIT
         if (microphone) microphone->Stop();
         if (camera) camera->Stop();
+        if (screen) screen->Stop();
         for (auto& [sid, stream] : streams) stream->Close();
         streams.clear();
         if (room) {
@@ -52,12 +98,20 @@ struct LiveKitSession::Backend final : QObject {
         cameraSource.reset();
         microphoneTrack.reset();
         microphone.reset();
+        screen.reset();
+        screenTrack.reset();
+        screenSource.reset();
         room.reset();
 #endif
         media.microphone = false;
         media.camera = false;
         media.canPublishMicrophone = false;
         media.canPublishCamera = false;
+        media.canSendChat = false;
+        media.canPublishScreen = false;
+        media.screenSharing = false;
+        screenSourceId.clear();
+        screenProbe.invalidate();
         owner->m_videoFrames.clear();
     }
     void shutdown() {
@@ -129,22 +183,40 @@ struct LiveKitSession::Backend final : QObject {
         }
         if (state == SdkState::Connected) connectedOnce = true;
         if (state != SdkState::Connected && state != SdkState::Reconnecting) return;
+        bool screenUnavailable = media.screenSharing && screen && !screen->IsRunning();
+        if (media.screenSharing && screenProbe.isValid() && screenProbe.elapsed() >= 500) {
+            screenProbe.restart();
+            const auto available = media_capture::EnumerateScreenSources();
+            screenUnavailable = screenUnavailable || std::none_of(available.begin(), available.end(), [&](const auto& source) {
+                return QString::fromStdString(source.id) == screenSourceId;
+            });
+        }
+        if (screenUnavailable) {
+            screenEnabled(false, {});
+            auto* session = owner;
+            post([session] { emit session->errorOccurred(tr("Screen sharing stopped because the selected source is unavailable.")); });
+        }
         owner->m_playedAudioFrames.store(room->GetAudioPlaybackStats().played_frames);
         report(state == SdkState::Connected ? State::Connected : State::Reconnecting);
         QList<MeetingParticipant> participants;
         const auto local = room->GetLocalParticipantSnapshot();
         media.canPublishMicrophone = allowed(livekit::core::TrackSource::Microphone);
         media.canPublishCamera = allowed(livekit::core::TrackSource::Camera);
+        media.canSendChat = local.permissions.can_publish_data;
+        media.canPublishScreen = allowed(livekit::core::TrackSource::ScreenShare);
         participants.append({QString::fromStdString(local.identity), QString::fromStdString(local.name),
                              true, local.speaking, media.microphone, media.camera,
-                             media.camera ? QStringLiteral("local-camera") : QString{}});
+                             media.camera ? QStringLiteral("local-camera") : QString{},
+                             media.screenSharing, media.screenSharing ? QStringLiteral("local-screen") : QString{}});
         std::set<QString> liveVideo;
         for (const auto& remote : room->GetRemoteParticipantSnapshots()) {
             MeetingParticipant entry{QString::fromStdString(remote.identity),
                                      QString::fromStdString(remote.name), false, remote.speaking};
             for (const auto& publication : remote.publications) {
                 using namespace livekit::core;
-                const bool wantVideo = publication.kind == TrackKind::Video && publication.source == TrackSource::Camera;
+                const bool cameraVideo = publication.kind == TrackKind::Video && publication.source == TrackSource::Camera;
+                const bool screenVideo = publication.kind == TrackKind::Video && publication.source == TrackSource::ScreenShare;
+                const bool wantVideo = cameraVideo || screenVideo;
                 const bool wantAudio = publication.kind == TrackKind::Audio && media.playback;
                 const bool want = (wantVideo || wantAudio) && publication.subscription_allowed;
                 const bool requested = publication.subscription_status != TrackSubscriptionStatus::Unsubscribed;
@@ -153,18 +225,21 @@ struct LiveKitSession::Backend final : QObject {
                 }
                 if (publication.source == TrackSource::Microphone && !publication.muted) entry.microphoneEnabled = true;
                 if (!wantVideo || publication.muted) continue;
-                entry.cameraEnabled = true;
+                if (cameraVideo) entry.cameraEnabled = true;
+                if (screenVideo) entry.screenSharing = true;
                 if (!publication.subscribed_track) continue;
-                entry.videoTrack = QString::fromStdString(publication.sid);
-                liveVideo.insert(entry.videoTrack);
-                auto existing = streams.find(entry.videoTrack);
+                const auto videoSid = QString::fromStdString(publication.sid);
+                if (cameraVideo) entry.videoTrack = videoSid;
+                if (screenVideo) entry.screenTrack = videoSid;
+                liveVideo.insert(videoSid);
+                auto existing = streams.find(videoSid);
                 if (existing != streams.end() && existing->second->IsClosed()) {
                     streams.erase(existing);
-                    owner->m_videoFrames.remove(entry.videoTrack);
+                    owner->m_videoFrames.remove(videoSid);
                 }
-                if (!streams.contains(entry.videoTrack)) {
+                if (!streams.contains(videoSid)) {
                     if (auto stream = room->CreateVideoStream(remote.identity, publication.sid, {1})) {
-                        streams.emplace(entry.videoTrack, std::move(stream));
+                        streams.emplace(videoSid, std::move(stream));
                     }
                 }
             }
@@ -180,7 +255,11 @@ struct LiveKitSession::Backend final : QObject {
         reportMedia();
         const auto name = QString::fromStdString(room->Name());
         auto* session = owner;
-        post([session, name, participants] { emit session->participantsChanged(name, participants); });
+        const auto localIdentity = QString::fromStdString(local.identity);
+        post([session, name, participants, localIdentity] {
+            session->m_localIdentity = localIdentity;
+            emit session->participantsChanged(name, participants);
+        });
 #endif
     }
     void reportMedia() {
@@ -322,6 +401,71 @@ struct LiveKitSession::Backend final : QObject {
         media.camera = true;
         return {};
     }
+    QString screenEnabled(bool enabled, const QString& sourceId) {
+        if (!enabled && !screen && !screenTrack) return {};
+        if (enabled && !allowed(livekit::core::TrackSource::ScreenShare)) return tr("Screen sharing is not allowed by this token.");
+        if (screen) screen->Stop();
+        media.screenSharing = false;
+        screenSourceId.clear();
+        screenProbe.invalidate();
+        owner->m_videoFrames.remove("local-screen");
+        if (screenTrack && !room->GetLocalParticipant()->UnpublishTrack(screenTrack.get())) {
+            return tr("Could not unpublish the shared screen. Leave and rejoin before sharing again.");
+        }
+        screen.reset(); screenTrack.reset(); screenSource.reset();
+        if (!enabled) return {};
+        const auto sources = screenSourcesWithTitles();
+        const auto found = std::find_if(sources.begin(), sources.end(), [&](const auto& source) {
+            return QString::fromStdString(source.id) == sourceId;
+        });
+        if (found == sources.end()) return tr("The selected screen or window is no longer available. Refresh the source list.");
+        if (found->width > 4096 || found->height > 4096) return tr("The selected source exceeds the supported 4096-pixel dimensions.");
+        screenSource = livekit::core::CreateVideoSourceUnique({true});
+        if (!screenSource) return tr("Could not create the screen video source.");
+        auto* source = screenSource.get();
+        auto* frames = &owner->m_videoFrames;
+        media_capture::ScreenCaptureConfig config;
+        config.source_id = sourceId.toStdString(); config.frames_per_second = 10;
+        screen = media_capture::CreateScreenCapture(config, [source, frames](const media_capture::ScreenFrameView& view) {
+            const auto size = size_t(view.row_stride_bytes) * view.height;
+            auto pixels = convertBgra({view.data, size}, view.width, view.height, view.row_stride_bytes);
+            if (pixels.rgba.isEmpty()) return;
+            livekit::core::VideoFrame frame;
+            frame.width = pixels.width; frame.height = pixels.height;
+            frame.timestamp_us = view.timestamp_us;
+            frame.format = livekit::core::VideoBufferType::RGBA;
+            const auto* bytes = reinterpret_cast<const unsigned char*>(pixels.rgba.constData());
+            frame.data.assign(bytes, bytes + pixels.rgba.size());
+            source->CaptureFrame(frame);
+            frames->put("local-screen", std::move(pixels));
+        });
+        if (!screen || !screen->Start()) {
+            screen.reset(); screenSource.reset();
+            owner->m_videoFrames.remove("local-screen");
+            return tr("Could not capture the selected screen or window. Check system permissions.");
+        }
+        QElapsedTimer firstFrame; firstFrame.start();
+        while (!source->Width() && firstFrame.elapsed() < 3000) QThread::msleep(10);
+        if (!source->Width()) {
+            screen->Stop(); screen.reset(); screenSource.reset();
+            owner->m_videoFrames.remove("local-screen");
+            return tr("The selected source did not deliver a screen frame. Check that the window is visible.");
+        }
+        screenTrack = room->GetLocalParticipant()->CreateLocalVideoTrackUnique("screen", source);
+        livekit::core::TrackPublishOptions options;
+        options.source = livekit::core::TrackSource::ScreenShare;
+        options.simulcast = false;
+        options.video_encoding = {2'500'000, 10};
+        if (!screenTrack || !room->GetLocalParticipant()->PublishTrack(screenTrack.get(), options)) {
+            screen->Stop(); screen.reset(); screenTrack.reset(); screenSource.reset();
+            owner->m_videoFrames.remove("local-screen");
+            return tr("Could not publish the selected screen or window.");
+        }
+        media.screenSharing = true;
+        screenSourceId = sourceId;
+        screenProbe.start();
+        return {};
+    }
     QString chooseDevice(const QString& kind, const QString& id) {
         using Kind = livekit::core::MediaDeviceKind;
         const auto type = kind == "input" ? Kind::AudioInput : kind == "output" ? Kind::AudioOutput : Kind::VideoInput;
@@ -351,6 +495,25 @@ struct LiveKitSession::Backend final : QObject {
     struct Listener final : livekit::core::RoomEventInterface {
         Listener(LiveKitSession* session, quint64 generation) : session(session), generation(generation) {}
         void OnConnected() override {}
+        void deliver(MeetingChatMessage message) {
+            auto* target = session;
+            const auto epoch = generation;
+            QMetaObject::invokeMethod(target, [target, epoch, message = std::move(message)]() mutable {
+                if (target->m_generation != epoch) return;
+                message.isLocal = message.senderIdentity == target->m_localIdentity;
+                emit target->chatMessageReceived(message);
+            }, Qt::QueuedConnection);
+        }
+        void OnChatMessageReceived(const livekit::core::ChatMessage& message) override {
+            if (auto owned = copyChat(message)) deliver(std::move(*owned));
+        }
+        void OnTextReceived(const livekit::core::TextReceivedEvent& event) override {
+            if (event.topic != "lk.chat" || event.text.size() > ChatModel::MaxMessageBytes ||
+                event.stream_id.size() > 240 || event.participant_identity.size() > 512) return;
+            deliver({"text:" + QString::fromStdString(event.stream_id),
+                     QString::fromStdString(event.participant_identity), {}, QString::fromStdString(event.text),
+                     event.timestamp});
+        }
         void OnConnectionStateChanged(livekit::core::RoomState state) override {
             // SDK threads only enqueue a notification; no borrowed SDK objects escape.
             if (state != livekit::core::RoomState::Reconnecting) return;
@@ -364,6 +527,9 @@ struct LiveKitSession::Backend final : QObject {
         const quint64 generation;
     };
     std::unique_ptr<livekit::core::MicrophoneAudioSourceInterface> microphone;
+    std::unique_ptr<livekit::core::VideoSourceInterface> screenSource;
+    std::unique_ptr<media_capture::ScreenCapture> screen;
+    std::unique_ptr<livekit::core::LocalTrackInterface> screenTrack;
     std::unique_ptr<livekit::core::LocalTrackInterface> microphoneTrack;
     std::unique_ptr<livekit::core::VideoSourceInterface> cameraSource;
     std::unique_ptr<media_capture::CameraCapture> camera;
@@ -378,6 +544,8 @@ struct LiveKitSession::Backend final : QObject {
     LiveKitSession* owner;
     QTimer* timer;
     QTimer* videoTimer;
+    QString screenSourceId;
+    QElapsedTimer screenProbe;
     MeetingMediaState media;
     quint64 epoch = 0;
 };
@@ -415,6 +583,14 @@ void LiveKitSession::setState(State state) {
         m_media.camera = false;
         m_media.canPublishMicrophone = false;
         m_media.canPublishCamera = false;
+        m_media.canSendChat = false;
+        m_media.canPublishScreen = false;
+        m_media.screenSharing = false;
+        m_screenSources.clear();
+        emit screenSourcesChanged();
+        m_localIdentity.clear();
+        m_chatSending = false;
+        emit chatSendingChanged();
         m_mediaBusy = false;
         m_videoFrames.clear();
         emit mediaChanged();
@@ -444,6 +620,8 @@ void LiveKitSession::leave() {
         return;
     }
     m_mediaBusy = false;
+    m_chatSending = false;
+    emit chatSendingChanged();
     emit mediaChanged();
     m_videoFrames.clear();
     setState(State::Disconnecting);
@@ -526,6 +704,95 @@ void LiveKitSession::selectDevice(const QString& kind, const QString& id) {
         return backend.chooseDevice(kind, id);
 #else
         Q_UNUSED(backend); Q_UNUSED(kind); Q_UNUSED(id); return QString{};
+#endif
+    });
+}
+
+bool LiveKitSession::sendChatMessage(const QString& text) {
+    if (m_chatSending) return false;
+    if (m_state != State::Connected || !m_media.canSendChat) {
+        emit errorOccurred(tr("Chat is unavailable in the current room or for this token."));
+        return false;
+    }
+    if (text.trimmed().isEmpty()) {
+        emit errorOccurred(tr("Enter a message."));
+        return false;
+    }
+    if (text.toUtf8().size() > ChatModel::MaxMessageBytes) {
+        emit errorOccurred(tr("Messages must be no larger than 8 KiB of UTF-8 text."));
+        return false;
+    }
+    m_chatSending = true;
+    emit chatSendingChanged();
+    const auto generation = m_generation.load();
+    QMetaObject::invokeMethod(m_backend, [this, generation, text] {
+        if (m_generation != generation) return;
+        std::optional<MeetingChatMessage> sent;
+#ifdef MEET_WITH_LIVEKIT
+        try {
+            if (m_backend->room && m_backend->room->IsConnected() &&
+                m_backend->room->GetLocalParticipantSnapshot().permissions.can_publish_data) {
+                auto* participant = m_backend->room->GetLocalParticipant();
+                livekit::core::StreamTextOptions options;
+                options.topic = "lk.chat";
+                options.total_size = text.toUtf8().size();
+                if (auto writer = participant->StreamText(options)) {
+                    const auto info = writer->Info();
+                    if (writer->Write(text.toStdString()) && writer->Close()) {
+                        sent = MeetingChatMessage{"text:" + QString::fromStdString(info.stream_id),
+                            QString::fromStdString(participant->Identity()), {}, text, info.timestamp, 0, false, true};
+                    } else if (!writer->IsClosed()) writer->Cancel("send failed");
+                }
+            }
+        } catch (...) { /* SDK errors may contain request details; report a generic error below. */ }
+#endif
+        m_backend->post([this, sent] {
+            m_chatSending = false;
+            emit chatSendingChanged();
+            if (!sent) {
+                emit errorOccurred(tr("Could not send the message. Your draft has been kept; try again."));
+                return;
+            }
+            emit chatMessageReceived(*sent);
+            emit chatMessageSent();
+        });
+    }, Qt::QueuedConnection);
+    return true;
+}
+
+void LiveKitSession::refreshScreenSources() {
+    runMedia([](Backend& backend) {
+        QVariantList sources;
+#ifdef MEET_WITH_LIVEKIT
+        for (const auto& source : screenSourcesWithTitles()) {
+            const auto kind = source.kind == media_capture::ScreenSourceKind::Monitor ? tr("Display") : tr("Window");
+            sources.append(QVariantMap{{"id", QString::fromStdString(source.id)},
+                {"label", kind + " - " + QString::fromStdString(source.label)}});
+        }
+#endif
+        auto* session = backend.owner;
+        backend.post([session, sources] {
+            session->m_screenSources = sources;
+            emit session->screenSourcesChanged();
+        });
+        return QString{};
+    });
+}
+void LiveKitSession::startScreenShare(const QString& sourceId) {
+    runMedia([sourceId](Backend& backend) {
+#ifdef MEET_WITH_LIVEKIT
+        return backend.screenEnabled(true, sourceId);
+#else
+        Q_UNUSED(backend); Q_UNUSED(sourceId); return QString{};
+#endif
+    });
+}
+void LiveKitSession::stopScreenShare() {
+    runMedia([](Backend& backend) {
+#ifdef MEET_WITH_LIVEKIT
+        return backend.screenEnabled(false, {});
+#else
+        Q_UNUSED(backend); return QString{};
 #endif
     });
 }
