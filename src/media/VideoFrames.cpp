@@ -47,6 +47,33 @@ VideoPixels convertI420(std::span<const unsigned char> data, int w, int h,
     }
     return result;
 }
+VideoPixels thumbnailBgra(std::span<const unsigned char> data, int w, int h, size_t stride) {
+    if (w <= 0 || h <= 0 || w > 32768 || h > 32768 ||
+        !validPlane(data.size(), {0, stride}, size_t(w) * 4, h)) return {};
+    const double scale = std::min({1.0, 320.0 / w, 180.0 / h});
+    const int width = std::max(1, int(w * scale)), height = std::max(1, int(h * scale));
+    VideoPixels result{width, height, 0, QByteArray(width * height * 4, Qt::Uninitialized)};
+    auto* out = reinterpret_cast<unsigned char*>(result.rgba.data());
+    for (int y = 0; y < height; ++y) {
+        const double sy = std::clamp((y + 0.5) * h / height - 0.5, 0.0, double(h - 1));
+        const int y0 = int(sy), y1 = std::min(y0 + 1, h - 1);
+        const double fy = sy - y0;
+        for (int x = 0; x < width; ++x) {
+            const double sx = std::clamp((x + 0.5) * w / width - 0.5, 0.0, double(w - 1));
+            const int x0 = int(sx), x1 = std::min(x0 + 1, w - 1);
+            const double fx = sx - x0;
+            for (int channel : {2, 1, 0}) {
+                const double top = data[size_t(y0) * stride + x0 * 4 + channel] * (1 - fx) +
+                                   data[size_t(y0) * stride + x1 * 4 + channel] * fx;
+                const double bottom = data[size_t(y1) * stride + x0 * 4 + channel] * (1 - fx) +
+                                      data[size_t(y1) * stride + x1 * 4 + channel] * fx;
+                *out++ = static_cast<unsigned char>(top * (1 - fy) + bottom * fy + 0.5);
+            }
+            *out++ = 255;
+        }
+    }
+    return result;
+}
 void VideoFrames::put(const QString& track, VideoPixels pixels) {
     if (track.isEmpty() || pixels.rgba.isEmpty()) return;
     auto frame = std::make_shared<const VideoPixels>(std::move(pixels));

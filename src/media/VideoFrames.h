@@ -20,6 +20,8 @@ struct VideoPlane { size_t offset = 0; size_t stride = 0; };
 // All returned pixels own their storage. Invalid layouts produce an empty frame.
 VideoPixels convertBgra(std::span<const unsigned char> data, int width, int height,
                         size_t stride, int rotation = 0);
+// Resample directly from a full-size capture into a bounded, aspect-fit snapshot.
+VideoPixels thumbnailBgra(std::span<const unsigned char> data, int width, int height, size_t stride);
 VideoPixels convertI420(std::span<const unsigned char> data, int width, int height,
                         const std::array<VideoPlane, 3>& planes, int rotation = 0);
 

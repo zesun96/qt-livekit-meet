@@ -80,6 +80,9 @@ int main(int argc, char* argv[]) {
     controller.setCameraEnabled(true);
     check(!controller.microphoneEnabled() && !controller.cameraEnabled() && !controller.mediaBusy(),
           "Offline preview and disconnected controls must not start capture");
+    controller.requestScreenPreviews({"monitor:offline-test"});
+    check(controller.screenPreviewStates().isEmpty() && !controller.screenPreviewFrames()->get("monitor:offline-test"),
+          "Offline UI preview must never start desktop capture");
 
     const unsigned char bgra[]{10, 20, 30, 0, 0, 0, 0, 0, 40, 50, 60, 0};
     const auto pixels = convertBgra(bgra, 1, 2, 8, 90);
@@ -92,6 +95,18 @@ int main(int argc, char* argv[]) {
           convertBgra(bgra, 1, 2, 3).rgba.isEmpty() &&
           convertBgra(bgra, 1, 2, 8, 45).rgba.isEmpty(),
           "Malformed video layouts must be rejected");
+    const auto smallThumbnail = thumbnailBgra(bgra, 1, 2, 8);
+    check(smallThumbnail.width == 1 && smallThumbnail.height == 2 &&
+          smallThumbnail.rgba == convertBgra(bgra, 1, 2, 8).rgba,
+          "Small previews must retain color channels and padded rows without upscaling");
+    QByteArray desktop(3840 * 2160 * 4, char(80));
+    const auto thumbnail = thumbnailBgra({reinterpret_cast<const unsigned char*>(desktop.constData()), size_t(desktop.size())},
+                                        3840, 2160, 3840 * 4);
+    check(thumbnail.width == 320 && thumbnail.height == 180 && thumbnail.rgba.size() == 320 * 180 * 4 &&
+          static_cast<unsigned char>(thumbnail.rgba[0]) == 80 && static_cast<unsigned char>(thumbnail.rgba[3]) == 255,
+          "Desktop previews must be bounded to 320x180 with opaque RGBA output");
+    check(thumbnailBgra(bgra, 1, 2, 3).rgba.isEmpty() && thumbnailBgra(bgra, 32769, 1, 131076).rgba.isEmpty(),
+          "Invalid preview dimensions and strides must be rejected");
     const unsigned char red[]{82, 82, 82, 82, 90, 240};
     const auto decoded = convertI420(red, 2, 2, {{{0, 2}, {4, 1}, {5, 1}}});
     check(decoded.rgba.size() == 16 && static_cast<unsigned char>(decoded.rgba[0]) > 250 &&

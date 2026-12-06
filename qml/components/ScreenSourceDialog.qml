@@ -30,7 +30,22 @@ Dialog {
     onOpened: {
         selectedSource = ""
         controller.refreshScreenSources()
+        previewDelay.restart()
     }
+    onAboutToHide: { previewDelay.stop(); controller.clearScreenPreviews() }
+    onReadyChanged: if (visible) previewDelay.restart()
+    function loadPreviews() {
+        if (!visible) return
+        const columns = Math.max(1, Math.round(sourceList.width / sourceList.cellWidth))
+        const first = Math.max(0, Math.floor(sourceList.contentY / sourceList.cellHeight) * columns)
+        const rows = Math.ceil((sourceList.height + sourceList.contentY % sourceList.cellHeight) / sourceList.cellHeight)
+        const ids = []
+        for (let i = first; i < Math.min(sourceList.count, first + rows * columns); ++i) {
+            ids.push(sourceList.model[i].id)
+        }
+        controller.requestScreenPreviews(ids)
+    }
+    Timer { id: previewDelay; interval: 100; onTriggered: dialog.loadPreviews() }
     onAccepted: controller.startScreenShare(selectedSource)
     component SourceTab: TabButton {
         id: tab
@@ -62,14 +77,20 @@ Dialog {
             id: sourceList
             objectName: "screenSourceList"
             Layout.fillWidth: true
-            Layout.preferredHeight: 280
+            Layout.preferredHeight: Math.max(180, Math.min(344, dialog.parent.height - 256))
             clip: true
             cellWidth: width / Math.max(1, Math.floor(width / 190))
-            cellHeight: 132
+            cellHeight: 176
+            cacheBuffer: 0
             model: categories.currentIndex === 0 ? dialog.screens : dialog.windows
+            onModelChanged: if (dialog.visible) previewDelay.restart()
+            onContentYChanged: if (dialog.visible) previewDelay.restart()
+            onWidthChanged: if (dialog.visible) previewDelay.restart()
+            onHeightChanged: if (dialog.visible) previewDelay.restart()
             delegate: ItemDelegate {
                 id: entry
                 required property var modelData
+                readonly property string previewState: dialog.controller.screenPreviewStates[modelData.id] || "loading"
                 width: sourceList.cellWidth - 8
                 height: sourceList.cellHeight - 8
                 highlighted: dialog.selectedSource === modelData.id
@@ -77,12 +98,35 @@ Dialog {
                 Accessible.name: modelData.name
                 contentItem: ColumnLayout {
                     spacing: 10
-                    MeetingIcon {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: 40
-                        Layout.preferredHeight: 40
-                        name: entry.modelData.kind === "screen" ? "screen" : "window"
-                        color: entry.highlighted ? "#a1e9d4" : "#c5d0df"
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: 96
+                        color: "#111b25"
+                        radius: 8
+                        VideoView {
+                            id: preview
+                            objectName: "screenSourcePreview"
+                            anchors.fill: parent
+                            frames: dialog.controller.screenPreviewFrames
+                            track: entry.modelData.id
+                        }
+                        Column {
+                            anchors.centerIn: parent
+                            visible: !preview.hasFrame
+                            spacing: 6
+                            BusyIndicator {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 28; height: 28
+                                running: !preview.hasFrame && entry.previewState === "loading" && dialog.visible
+                                visible: running
+                            }
+                            Label {
+                                text: entry.previewState === "unavailable" ? qsTr("Preview unavailable") : qsTr("Loading preview...")
+                                color: "#b8c4d3"
+                                font.pixelSize: 12
+                            }
+                        }
                     }
                     Label {
                         Layout.fillWidth: true
@@ -91,6 +135,7 @@ Dialog {
                         color: "#eef2f6"
                         horizontalAlignment: Text.AlignHCenter
                         maximumLineCount: 2
+                        Layout.preferredHeight: 34
                         wrapMode: Text.Wrap
                         elide: Text.ElideRight
                     }

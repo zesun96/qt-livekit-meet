@@ -9,6 +9,7 @@ MeetingController::MeetingController(QObject* parent)
     connect(&m_session, &LiveKitSession::mediaChanged, this, &MeetingController::mediaChanged);
     connect(&m_session, &LiveKitSession::devicesChanged, this, &MeetingController::devicesChanged);
     connect(&m_session, &LiveKitSession::screenSourcesChanged, this, &MeetingController::screenSourcesChanged);
+    connect(&m_screenPreviews, &ScreenPreviews::changed, this, &MeetingController::screenPreviewsChanged);
     connect(&m_session, &LiveKitSession::chatSendingChanged, this, &MeetingController::chatStateChanged);
     connect(&m_session, &LiveKitSession::chatMessageSent, this, &MeetingController::chatMessageSent);
     connect(&m_session, &LiveKitSession::chatMessageReceived, this, [this](MeetingChatMessage message) {
@@ -25,6 +26,7 @@ MeetingController::MeetingController(QObject* parent)
         }
     });
     connect(&m_session, &LiveKitSession::stateChanged, this, [this](LiveKitSession::State state) {
+        if (state != LiveKitSession::State::Connected) clearScreenPreviews();
         if (state == LiveKitSession::State::Failed || state == LiveKitSession::State::Disconnected) {
             m_participants.clear();
             refreshPresentation();
@@ -117,6 +119,7 @@ void MeetingController::join(const QString& url, const QString& token) {
 }
 
 void MeetingController::leave() {
+    clearScreenPreviews();
     m_session.leave();
     m_inPreview = false;
     m_roomName.clear();
@@ -132,6 +135,19 @@ void MeetingController::leave() {
 
 void MeetingController::clearError() {
     setError({});
+}
+
+void MeetingController::requestScreenPreviews(const QStringList& sources) {
+    if (connectionState() != "connected" || !canPublishScreen()) return;
+    QStringList valid;
+    const auto available = screenSources();
+    for (const auto& id : sources) {
+        if (std::any_of(available.begin(), available.end(), [&](const auto& entry) {
+            return entry.toMap().value("id").toString() == id;
+        })) valid.append(id);
+        if (valid.size() == ScreenPreviews::MaxSources) break;
+    }
+    m_screenPreviews.request(valid);
 }
 
 void MeetingController::setChatOpen(bool open) {

@@ -157,6 +157,9 @@ int main(int argc, char* argv[]) {
                             QVariantMap{{"id", "test-window"}, {"kind", "window"}, {"name", "Meeting notes"}},
                             QVariantMap{{"id", "test-window-2"}, {"kind", "window"}, {"name", "Project discussion"}}});
                         QMetaObject::invokeMethod(chooser, "open");
+                        const auto fixture = controller.videoFrames()->get("preview-screen");
+                        controller.screenPreviewFrames()->put("test-screen", *fixture);
+                        controller.screenPreviewFrames()->put("test-window", *fixture);
                         QTimer::singleShot(100, &app, [&, chooser, sources, confirm, tabs, window, capture] {
                             if (sources->property("count").toInt() != 1 || !capture("-screens")) { app.exit(15); return; }
                             chooser->setProperty("selectedSource", "test-screen");
@@ -167,6 +170,9 @@ int main(int argc, char* argv[]) {
                                     app.exit(11); return;
                                 }
                                 QMetaObject::invokeMethod(chooser, "close");
+                                if (controller.screenPreviewFrames()->get("test-screen") || controller.screenPreviewFrames()->get("test-window")) {
+                                    app.exit(19); return;
+                                }
                                 window->resize(760, 600);
                                 QTimer::singleShot(100, &app, [&, window, capture] {
                                     if (!capture("-narrow")) { app.exit(8); return; }

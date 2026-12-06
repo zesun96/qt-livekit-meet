@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LiveKitSession.h"
+#include "media/ScreenPreviews.h"
 #include "models/ParticipantModel.h"
 
 #include <QObject>
@@ -38,6 +39,8 @@ class MeetingController final : public QObject {
     Q_PROPERTY(bool screenSharing READ screenSharing NOTIFY mediaChanged)
     Q_PROPERTY(bool canPublishScreen READ canPublishScreen NOTIFY mediaChanged)
     Q_PROPERTY(QVariantList screenSources READ screenSources NOTIFY screenSourcesChanged)
+    Q_PROPERTY(VideoFrames* screenPreviewFrames READ screenPreviewFrames CONSTANT)
+    Q_PROPERTY(QVariantMap screenPreviewStates READ screenPreviewStates NOTIFY screenPreviewsChanged)
     Q_PROPERTY(QVariantList screenShares READ screenShares NOTIFY presentationChanged)
     Q_PROPERTY(QString activeScreenTrack READ activeScreenTrack NOTIFY presentationChanged)
     Q_PROPERTY(QString activePresenter READ activePresenter NOTIFY presentationChanged)
@@ -75,6 +78,8 @@ public:
     bool screenSharing() const { return m_session.media().screenSharing; }
     bool canPublishScreen() const { return m_session.media().canPublishScreen; }
     QVariantList screenSources() const { return m_session.screenSources(); }
+    VideoFrames* screenPreviewFrames() { return m_screenPreviews.frames(); }
+    QVariantMap screenPreviewStates() const { return m_screenPreviews.states(); }
     QVariantList screenShares() const { return m_screenShares; }
     QString activeScreenTrack() const { return m_activeScreenTrack; }
     QString activePresenter() const;
@@ -90,8 +95,10 @@ public:
     Q_INVOKABLE void selectDevice(const QString& kind, const QString& id) { clearError(); m_session.selectDevice(kind, id); }
     Q_INVOKABLE bool sendChatMessage(const QString& text) { clearError(); return m_session.sendChatMessage(text); }
     Q_INVOKABLE void setChatOpen(bool open);
-    Q_INVOKABLE void refreshScreenSources() { m_session.refreshScreenSources(); }
-    Q_INVOKABLE void startScreenShare(const QString& sourceId) { clearError(); m_session.startScreenShare(sourceId); }
+    Q_INVOKABLE void refreshScreenSources() { clearScreenPreviews(); m_session.refreshScreenSources(); }
+    Q_INVOKABLE void requestScreenPreviews(const QStringList& sources);
+    Q_INVOKABLE void clearScreenPreviews() { m_screenPreviews.clear(); }
+    Q_INVOKABLE void startScreenShare(const QString& sourceId) { clearScreenPreviews(); clearError(); m_session.startScreenShare(sourceId); }
     Q_INVOKABLE void stopScreenShare() { clearError(); m_session.stopScreenShare(); }
     Q_INVOKABLE void selectScreenShare(const QString& track);
 
@@ -103,12 +110,14 @@ signals:
     void chatStateChanged();
     void chatMessageSent();
     void screenSourcesChanged();
+    void screenPreviewsChanged();
     void presentationChanged();
 
 private:
     void setError(const QString& message);
     void refreshPresentation();
     LiveKitSession m_session;
+    ScreenPreviews m_screenPreviews;
     ParticipantModel m_participants;
     ChatModel m_chat;
     bool m_chatOpen = false;

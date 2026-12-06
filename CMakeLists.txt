@@ -19,6 +19,8 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core)
 qt_standard_project_setup(REQUIRES 6.8)
 
 add_library(meet_core STATIC
+  src/media/ScreenPreviews.cpp
+  src/media/ScreenPreviews.h
   src/media/VideoFrames.cpp
   src/media/VideoFrames.h
   src/meeting/LiveKitSession.cpp

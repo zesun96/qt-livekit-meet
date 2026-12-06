@@ -56,6 +56,28 @@ int main(int argc, char* argv[]) {
         }
     }
     if (sourceId.isEmpty()) { std::cerr << "The controlled test window was not enumerated\n"; return 4; }
+    publisher.requestScreenPreviews({sourceId});
+    if (!waitFor([&] { return greenFrame(publisher.screenPreviewFrames()->get(sourceId)); })) {
+        std::cerr << "Controlled-window thumbnail failed\n"; return 11;
+    }
+    const auto thumbnail = publisher.screenPreviewFrames()->get(sourceId);
+    if (thumbnail->width > 320 || thumbnail->height > 180 || publisher.screenSharing() ||
+        publisher.mediaBusy() || !receiver.activeScreenTrack().isEmpty()) {
+        std::cerr << "Preview must remain local, bounded and independent of publication\n"; return 12;
+    }
+    publisher.clearScreenPreviews();
+    if (publisher.screenPreviewFrames()->get(sourceId) || !publisher.screenPreviewStates().isEmpty()) return 13;
+    // Cancel during a new request. Late callback results must not restore cleared pixels.
+    publisher.requestScreenPreviews({sourceId});
+    publisher.clearScreenPreviews();
+    QElapsedTimer cancellation; cancellation.start();
+    while (cancellation.elapsed() < 500) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20); QThread::msleep(20);
+    }
+    if (publisher.screenPreviewFrames()->get(sourceId) || !publisher.screenPreviewStates().isEmpty()) return 14;
+    ScreenPreviews unavailable;
+    unavailable.request({"window:missing-test-window"});
+    if (!waitFor([&] { return unavailable.states().value("window:missing-test-window") == "unavailable"; })) return 15;
     publisher.startScreenShare("window:missing-test-window");
     if (!waitFor([&] { return !publisher.mediaBusy(); }) || publisher.screenSharing() || publisher.errorMessage().isEmpty()) return 5;
     publisher.startScreenShare(sourceId);
@@ -78,6 +100,6 @@ int main(int argc, char* argv[]) {
     }
     publisher.leave(); receiver.leave();
     if (!waitFor([&] { return publisher.connectionState() == "disconnected" && receiver.connectionState() == "disconnected"; })) return 10;
-    std::cout << "Controlled-window selection, local/remote screen frames, stop/restart and source-close cleanup passed\n";
+    std::cout << "Local thumbnails, cancellation, unavailable sources, screen frames and source-close cleanup passed\n";
     return 0;
 }
