@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1
+
+- Windows x64 and Ubuntu 26.10 x86-64 packages include LiveKit Client C++ 0.8.0.
+  The SDK resolves the current track ID when a participant republishes a track
+  and isolates WebSocket logging across rooms.
+- The Linux package uses media-capture revision `a7f173b` to select a raw V4L2
+  camera format, avoiding corrupted video on cameras that default to MJPEG
+  and also support raw capture.
+
 ## 0.2.0
 
 - Room statistics dropdown with connection state, signal quality, upload/download
