@@ -11,6 +11,9 @@
 #ifdef MEET_WITH_LIVEKIT
 #include <livekit/core/livekit_client.h>
 #include <media_capture/camera_capture.h>
+#ifdef Q_OS_ANDROID
+#include "platform/AndroidCamera.h"
+#endif
 #include <media_capture/screen_capture.h>
 #include <media_capture/screen_source.h>
 #ifdef Q_OS_WIN
@@ -321,6 +324,10 @@ struct LiveKitSession::Backend final : QObject {
     void enumerateDevices() {
         QVariantList inputs{{QVariantMap{{"id", ""}, {"label", tr("System default")}}}};
         QVariantList outputs = inputs, cameras = inputs;
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+        // A flip cycles through physical cameras only.
+        cameras.clear();
+#endif
 #ifdef MEET_WITH_LIVEKIT
         for (const auto& device : livekit::core::EnumerateMediaDevices()) {
             QVariantMap item{{"id", QString::fromStdString(device.id)},
@@ -500,10 +507,24 @@ struct LiveKitSession::Backend final : QObject {
         auto* frames = &owner->m_videoFrames;
         media_capture::CameraCaptureConfig config;
         config.device_id = media.cameraDevice.toStdString();
-        config.width = 640; config.height = 360; config.frames_per_second = 15;
+#ifdef Q_OS_ANDROID
+        if (config.device_id.empty()) config.device_id = AndroidCamera::preferredDevice();
+#endif
+        config.width = 640;
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+        config.height = 480;
+#else
+        config.height = 360;
+#endif
+        config.frames_per_second = 15;
         camera = media_capture::CreateCameraCapture(config, [source, frames](const media_capture::CameraFrameView& view) {
             const size_t size = size_t(view.row_stride_bytes) * view.height;
-            auto pixels = convertBgra({view.data, size}, view.width, view.height, view.row_stride_bytes, view.rotation_degrees);
+#ifdef Q_OS_ANDROID
+            const auto rotation = AndroidCamera::rotation(view);
+#else
+            const auto rotation = view.rotation_degrees;
+#endif
+            auto pixels = convertBgra({view.data, size}, view.width, view.height, view.row_stride_bytes, rotation);
             if (pixels.rgba.isEmpty()) return;
             livekit::core::VideoFrame frame;
             frame.width = pixels.width; frame.height = pixels.height;
@@ -536,6 +557,10 @@ struct LiveKitSession::Backend final : QObject {
             owner->m_videoFrames.remove("local-camera");
             return tr("Could not publish the camera.");
         }
+#ifdef Q_OS_ANDROID
+        media.cameraDevice = QString::fromStdString(camera->DeviceId());
+        enumerateDevices();
+#endif
         media.camera = true;
         return {};
     }

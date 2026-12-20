@@ -74,7 +74,13 @@ if(MEET_WITH_LIVEKIT)
       endif()
     endforeach()
   endif()
-  if(NOT TARGET media_capture::camera OR NOT TARGET media_capture::screen)
+  if(ANDROID OR IOS)
+    # Mobile SDK packages include platform media adapters in livekitclient.
+    # Linking a second copy would split the screen-source registry.
+    if(ANDROID AND NOT MEET_LIVEKIT_SOURCE_DIR AND LiveKitClient_VERSION VERSION_LESS 0.8.1)
+      message(FATAL_ERROR "Android requires the Android build of LiveKit Client C++ 0.8.1 or later")
+    endif()
+  elseif(NOT TARGET media_capture::camera OR NOT TARGET media_capture::screen)
     if(TARGET media_capture::camera)
       message(FATAL_ERROR "Enable MEDIA_CAPTURE_BUILD_SCREEN in the source SDK configuration")
     endif()
@@ -97,9 +103,11 @@ if(MEET_WITH_LIVEKIT)
       find_package(media-capture CONFIG REQUIRED)
     endif()
   endif()
-  target_link_libraries(meet_core PRIVATE media_capture::camera media_capture::screen)
-  include(cmake/ScreenCaptureDesktopSettings.cmake)
-  meet_preserve_desktop_settings()
+  if(NOT ANDROID AND NOT IOS)
+    target_link_libraries(meet_core PRIVATE media_capture::camera media_capture::screen)
+    include(cmake/ScreenCaptureDesktopSettings.cmake)
+    meet_preserve_desktop_settings()
+  endif()
   target_compile_definitions(meet_core PRIVATE MEET_WITH_LIVEKIT=1)
   if(WIN32)
     get_target_property(meet_sdk_type ${meet_sdk_target} TYPE)
@@ -116,7 +124,15 @@ include(cmake/DependencyVersions.cmake)
 
 if(MEET_BUILD_UI)
   find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2)
-  qt_add_executable(qt_livekit_meet src/main.cpp src/media/VideoView.cpp src/media/VideoView.h)
+  qt_add_executable(qt_livekit_meet src/main.cpp src/media/VideoView.cpp src/media/VideoView.h
+    src/platform/MobileActions.cpp src/platform/MobileActions.h)
+  if(ANDROID OR IOS)
+    include(cmake/Mobile.cmake)
+    if(MEET_WITH_LIVEKIT)
+      target_link_libraries(qt_livekit_meet PRIVATE ${meet_sdk_target})
+      target_compile_definitions(qt_livekit_meet PRIVATE MEET_MOBILE_MEDIA)
+    endif()
+  endif()
   target_link_libraries(qt_livekit_meet PRIVATE meet_core Qt6::Quick Qt6::QuickControls2)
   qt_add_resources(qt_livekit_meet branding
     PREFIX "/branding"
@@ -135,6 +151,11 @@ if(MEET_BUILD_UI)
     VERSION 1.0
     QML_FILES
       qml/Main.qml
+      qml/mobile/MobileMain.qml
+      qml/mobile/MobileJoin.qml
+      qml/mobile/MobileMeeting.qml
+      qml/mobile/CallControl.qml
+      qml/mobile/PersonTile.qml
       qml/pages/JoinPage.qml
       qml/pages/MeetingPage.qml
       qml/components/ParticipantTile.qml
@@ -160,25 +181,27 @@ if(MEET_BUILD_UI)
       COMMAND_EXPAND_LISTS)
   endif()
 
-  include(GNUInstallDirs)
-  install(TARGETS qt_livekit_meet
-    BUNDLE DESTINATION .
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-  )
-  qt_generate_deploy_qml_app_script(
-    TARGET qt_livekit_meet
-    OUTPUT_SCRIPT deploy_script
-    NO_UNSUPPORTED_PLATFORM_ERROR
-  )
-  if(WIN32 AND meet_sdk_runtime_dlls)
-    install(FILES ${meet_sdk_runtime_dlls}
-      DESTINATION ${CMAKE_INSTALL_BINDIR})
+  if(NOT ANDROID AND NOT IOS)
+    include(GNUInstallDirs)
+    install(TARGETS qt_livekit_meet
+      BUNDLE DESTINATION .
+      RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+    qt_generate_deploy_qml_app_script(
+      TARGET qt_livekit_meet
+      OUTPUT_SCRIPT deploy_script
+      NO_UNSUPPORTED_PLATFORM_ERROR
+    )
+    if(WIN32 AND meet_sdk_runtime_dlls)
+      install(FILES ${meet_sdk_runtime_dlls}
+        DESTINATION ${CMAKE_INSTALL_BINDIR})
+    endif()
+    install(SCRIPT ${deploy_script})
   endif()
-  install(SCRIPT ${deploy_script})
 endif()
 
 include(CTest)
-if(BUILD_TESTING)
+if(BUILD_TESTING AND NOT ANDROID AND NOT IOS)
   qt_add_executable(meet_core_tests tests/MeetingControllerTest.cpp)
   target_link_libraries(meet_core_tests PRIVATE meet_core)
   add_test(NAME meet_core_tests COMMAND meet_core_tests)
@@ -213,13 +236,17 @@ if(BUILD_TESTING)
   if(MEET_BUILD_UI)
     add_test(NAME meet_ui_smoke COMMAND qt_livekit_meet --smoke-test)
     add_test(NAME meet_preview_smoke COMMAND qt_livekit_meet --preview --smoke-test)
+    add_test(NAME meet_mobile_join COMMAND qt_livekit_meet --mobile --smoke-test)
+    add_test(NAME meet_mobile_preview COMMAND qt_livekit_meet --mobile --preview --smoke-test)
     add_test(NAME meet_version_cli COMMAND qt_livekit_meet --version)
     add_test(NAME meet_help_cli COMMAND qt_livekit_meet --help)
     add_test(NAME meet_dependency_versions_cli COMMAND qt_livekit_meet --dependency-versions)
     set_tests_properties(meet_version_cli PROPERTIES PASS_REGULAR_EXPRESSION "Qt LiveKit Meet ${PROJECT_VERSION}")
     set_tests_properties(meet_help_cli PROPERTIES PASS_REGULAR_EXPRESSION "dependency-versions")
     set_tests_properties(meet_dependency_versions_cli PROPERTIES PASS_REGULAR_EXPRESSION "Qt: [0-9]+[.][0-9]+[.][0-9]+")
-    set_tests_properties(meet_ui_smoke meet_preview_smoke meet_version_cli meet_help_cli meet_dependency_versions_cli PROPERTIES
+    set(meet_ui_tests meet_ui_smoke meet_preview_smoke meet_mobile_join meet_mobile_preview
+      meet_version_cli meet_help_cli meet_dependency_versions_cli)
+    set_tests_properties(${meet_ui_tests} PROPERTIES
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
       TIMEOUT 20)
   endif()
@@ -240,7 +267,7 @@ if(BUILD_TESTING)
       endif()
     endif()
     if(MEET_BUILD_UI)
-      set_tests_properties(meet_ui_smoke meet_preview_smoke meet_version_cli meet_help_cli meet_dependency_versions_cli PROPERTIES
+      set_tests_properties(${meet_ui_tests} PROPERTIES
         ENVIRONMENT_MODIFICATION "${meet_test_environment}")
     endif()
   endif()

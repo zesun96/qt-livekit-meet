@@ -14,6 +14,23 @@ sharing and statistics dialogs,
 About, command-line versions, and QML warnings. They do not open hardware or
 capture the desktop.
 
+The mobile smoke tests check invalid input, token clearing, sample participants,
+the read-only chat prompt, live statistics refresh, landscape layout and leaving the preview. Use `MEET_MOBILE_SCREENSHOT`
+with `--mobile --smoke-test` to save the initial phone layout.
+
+On Android 15 and later, open **Explore offline preview**. Check that the
+header and bottom controls clear the system bars and display cutout. Tap
+the center of the speaker and grid buttons, open and close **Chat**, then
+tap **Leave** and verify the join page reappears.
+
+For [16 KiB page testing](https://developer.android.com/guide/practices/page-sizes),
+build the [Release APK](MOBILE.md#arm64-release-apk) for the device ABI.
+Verify the signed APK with `tests/check_android_apk.py` and `zipalign`.
+On a 16 KiB Android system image, confirm `adb -s "$ANDROID_SERIAL" shell getconf PAGE_SIZE`
+returns `16384`. Launch the app, complete the offline flow above and check for
+linker errors. Repeat on a 4 KiB phone (`4096`). A different ABI needs its own
+build and alignment check.
+
 For visual checks, `MEET_TEST_SCREENSHOT` saves the preview layout and picker
 states during `--preview --smoke-test`, including room and participant statistics.
 `MEET_TEST_ABOUT_SCREENSHOT` saves About.
