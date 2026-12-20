@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.2
+
+- Add a phone layout with Android camera preview, microphone and camera controls,
+  camera switching, speaker and grid views, chat and live track statistics.
+- Build Android Release APKs with LiveKit Client C++ 0.8.1 and check the packaged
+  native libraries for 16 KiB page alignment. The release APK uses a separate
+  application ID from Meet Dev.
+- Support offline mobile previews on desktop and provide an iOS preview preset.
+- Explain when a room token permits reading chat only. Refresh mobile track
+  diagnostics while the panel is open.
+
 ## 0.2.1
 
 - Windows x64 and Ubuntu 26.10 x86-64 packages include LiveKit Client C++ 0.8.0.
