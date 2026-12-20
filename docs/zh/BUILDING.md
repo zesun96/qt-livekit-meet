@@ -2,7 +2,9 @@
 
 [项目首页](../../README_zh.md) | [English](../BUILDING.md)
 
-## 环境要求
+Android 和 iOS 构建步骤见[移动端说明](MOBILE.md)。
+
+## Windows 环境要求
 
 - Windows x64，Visual Studio 2022 C++ 工具链。
 - CMake 3.24 或更高版本。

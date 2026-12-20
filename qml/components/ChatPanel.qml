@@ -88,7 +88,9 @@ Rectangle {
             TextArea {
                 id: draft
                 objectName: "chatDraft"
-                placeholderText: qsTr("Message")
+                placeholderText: panel.controller.inPreview ? qsTr("Read-only chat in offline preview")
+                    : panel.controller.connectionState === "connected" && !panel.controller.canSendChat
+                    ? qsTr("Your token only allows reading chat") : qsTr("Message")
                 color: enabled ? "#eef2f6" : "#a8b4c3"
                 placeholderTextColor: "#a8b4c3"
                 background: Rectangle { color: "#111b25"; radius: 8; border.color: draft.activeFocus ? "#72d6ba" : "#4b5a6d" }

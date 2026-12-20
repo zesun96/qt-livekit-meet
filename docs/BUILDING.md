@@ -2,7 +2,9 @@
 
 [Project](../README.md) | [简体中文](zh/BUILDING.md)
 
-## Requirements
+See [Mobile builds](MOBILE.md) for Android and iOS.
+
+## Windows requirements
 
 - Windows x64 and Visual Studio 2022 with the C++ toolchain.
 - CMake 3.24 or later.

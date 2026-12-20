@@ -1,5 +1,6 @@
 #include "meeting/MeetingController.h"
 #include "media/VideoView.h"
+#include "platform/MobileActions.h"
 #include "app/ApplicationInfo.h"
 
 #include <QCommandLineParser>
@@ -8,11 +9,22 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QTimer>
 #include <QTextStream>
 #include <QtQml/qqml.h>
 #include <functional>
+
+namespace {
+QQuickItem* findItem(QQuickItem* item, const QString& name) {
+    if (item->objectName() == name) return item;
+    for (auto* child : item->childItems()) {
+        if (auto* found = findItem(child, name)) return found;
+    }
+    return nullptr;
+}
+}
 
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
@@ -28,6 +40,7 @@ int main(int argc, char* argv[]) {
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOption({"dependency-versions", "Print application and dependency versions and exit."});
+    parser.addOption({"mobile", "Open the phone layout on desktop."});
     parser.addOption({"preview", "Open the offline meeting layout for UI testing."});
     parser.addOption({"smoke-test", "Run the UI smoke test and exit."});
     parser.process(app);
@@ -35,6 +48,11 @@ int main(int argc, char* argv[]) {
         QTextStream(stdout) << applicationInfo.versionReport();
         return 0;
     }
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+    const bool mobile = true;
+#else
+    const bool mobile = parser.isSet("mobile");
+#endif
     const bool previewMode = parser.isSet("preview");
     const bool smokeTest = parser.isSet("smoke-test");
     const bool documentation = smokeTest && qEnvironmentVariableIntValue("MEET_TEST_DOCUMENTATION") == 1;
@@ -53,8 +71,10 @@ int main(int argc, char* argv[]) {
     qmlRegisterType<VideoView>("Meet.Backend", 1, 0, "VideoView");
 
     MeetingController controller;
-    if (previewMode) controller.preview(documentation ? "Team meeting" : "Preview", previewName);
-    if (previewMode && smokeTest) {
+    MobileActions phone(controller);
+    if (mobile && previewMode) phone.preview();
+    if (!mobile && previewMode) controller.preview(documentation ? "Team meeting" : "Preview", previewName);
+    if (!mobile && previewMode && smokeTest) {
         VideoPixels pixels{320, 180, 0, QByteArray(320 * 180 * 4, Qt::Uninitialized)};
         for (int y = 0; y < pixels.height; ++y) {
             for (int x = 0; x < pixels.width; ++x) {
@@ -85,11 +105,79 @@ int main(int argc, char* argv[]) {
                          [&](const QList<QQmlError>&) { qmlWarnings = true; });
     }
     engine.rootContext()->setContextProperty("meetingController", &controller);
+    engine.rootContext()->setContextProperty("mobileActions", &phone);
     engine.rootContext()->setContextProperty("applicationInfo", &applicationInfo);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
                      &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.loadFromModule("QtLiveKitMeet", "Main");
-    if (smokeTest) {
+    engine.loadFromModule("QtLiveKitMeet", mobile ? "MobileMain" : "Main");
+    if (mobile && smokeTest) {
+        auto* window = engine.rootObjects().isEmpty() ? nullptr :
+            qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        if (!window) return 29;
+        QTimer::singleShot(450, &app, [&, window] {
+            if (!window->findChild<QObject*>(previewMode ? "mobileMeeting" : "mobileJoin")) {
+                app.exit(30); return;
+            }
+            const auto path = qEnvironmentVariable("MEET_MOBILE_SCREENSHOT");
+            if (!path.isEmpty() && !window->grabWindow().save(path)) { app.exit(31); return; }
+            if (previewMode) {
+                if (controller.participants()->rowCount() != 4 || !controller.inPreview()) {
+                    app.exit(32); return;
+                }
+                auto* tile = findItem(window->contentItem(), "mobileParticipant");
+                auto* dialog = window->findChild<QObject*>("participantStatisticsDialog");
+                auto* report = window->findChild<QObject*>("participantRtcReport");
+                if (!tile || !dialog || !report ||
+                    !QMetaObject::invokeMethod(tile, "detailsRequested", Qt::DirectConnection)) {
+                    app.exit(37); return;
+                }
+                // Keep the dialog open while a fresh model sample replaces the track list.
+                MeetingParticipant update;
+                update.identity = tile->property("identity").toString();
+                update.displayName = tile->property("title").toString();
+                update.isLocal = tile->property("local").toBool();
+                update.rtcTracks = {QVariantMap{{"sid", "TR_updated"}, {"source", "Camera"},
+                    {"kind", "video"}, {"direction", "send"}, {"status", "Published"}}};
+                controller.participants()->synchronize({update});
+                if (!dialog->property("visible").toBool() ||
+                    !report->property("text").toString().contains("TR_updated")) {
+                    app.exit(38); return;
+                }
+                QMetaObject::invokeMethod(dialog, "close");
+                controller.setChatOpen(true);
+                window->resize(844, 390);
+            } else {
+                auto* url = window->findChild<QObject*>("mobileUrl");
+                auto* token = window->findChild<QObject*>("mobileToken");
+                auto* join = window->findChild<QObject*>("mobileJoinButton");
+                if (!url || !token || !join) { app.exit(33); return; }
+                url->setProperty("text", "invalid-url");
+                token->setProperty("text", "dummy");
+                QMetaObject::invokeMethod(join, "clicked", Qt::DirectConnection);
+                if (controller.errorMessage().isEmpty() || !token->property("text").toString().isEmpty()) {
+                    app.exit(34); return;
+                }
+                phone.preview();
+            }
+        });
+        QTimer::singleShot(780, &app, [&, window] {
+            if (!controller.inPreview() || !window->findChild<QObject*>("mobileMeeting")) {
+                app.exit(35); return;
+            }
+            if (previewMode) {
+                auto* draft = window->findChild<QObject*>("chatDraft");
+                if (!draft || draft->property("enabled").toBool() ||
+                    !draft->property("placeholderText").toString().contains("Read-only")) {
+                    app.exit(39); return;
+                }
+            }
+            controller.leave();
+        });
+        QTimer::singleShot(1000, &app, [&, window] {
+            app.exit(!qmlWarnings && !controller.meetingVisible() &&
+                     window->findChild<QObject*>("mobileJoin") ? 0 : 36);
+        });
+    } else if (smokeTest) {
         auto* root = engine.rootObjects().isEmpty() ? nullptr : engine.rootObjects().first();
         auto* about = root ? root->findChild<QObject*>("aboutDialog") : nullptr;
         auto* aboutVersion = about ? about->findChild<QObject*>("aboutVersion") : nullptr;
@@ -144,14 +232,7 @@ int main(int argc, char* argv[]) {
                 if (!capture()) { app.exit(8); return; }
                 auto* roomButton = engine.rootObjects().first()->findChild<QObject*>("roomStatisticsButton");
                 auto* roomPopup = engine.rootObjects().first()->findChild<QObject*>("roomStatisticsPopup");
-                const std::function<QQuickItem*(QQuickItem*)> findStatisticsButton = [&](QQuickItem* item) -> QQuickItem* {
-                    if (item->objectName() == "participantStatisticsButton") return item;
-                    for (auto* child : item->childItems()) {
-                        if (auto* found = findStatisticsButton(child)) return found;
-                    }
-                    return nullptr;
-                };
-                auto* statsButton = findStatisticsButton(window->contentItem());
+                auto* statsButton = findItem(window->contentItem(), "participantStatisticsButton");
                 auto* statsDialog = statsButton ? statsButton->parent()->findChild<QObject*>("participantStatisticsDialog") : nullptr;
                 auto* rtcReport = statsDialog ? statsDialog->findChild<QObject*>("participantRtcReport") : nullptr;
                 if (!roomButton || !roomPopup || !statsButton || !statsDialog || !rtcReport) { app.exit(22); return; }

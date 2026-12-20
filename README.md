@@ -2,7 +2,7 @@
 
 English | [简体中文](README_zh.md)
 
-A Windows desktop client for [LiveKit](https://github.com/zesun96/livekit-client-cpp), built with Qt Quick and C++20.
+A desktop and mobile client for [LiveKit](https://github.com/zesun96/livekit-client-cpp), built with Qt Quick and C++20.
 
 ## Features
 
@@ -12,6 +12,7 @@ A Windows desktop client for [LiveKit](https://github.com/zesun96/livekit-client
 - Room bandwidth, connection quality indicators, and participant RTC diagnostics.
 - Screen and window sharing with local thumbnail previews.
 - Meeting chat with unread message counts.
+- Phone layouts with Android Debug and Release APKs and an iOS offline preview.
 
 ## Screenshots
 
@@ -19,7 +20,7 @@ A Windows desktop client for [LiveKit](https://github.com/zesun96/livekit-client
 | --- | --- |
 | <a href="docs/images/join-meeting.png"><img src="docs/images/join-meeting.png" alt="Join a meeting" width="420"></a> | <a href="docs/images/in-meeting.png"><img src="docs/images/in-meeting.png" alt="In a meeting" width="420"></a> |
 
-## Build
+## Windows build
 
 Requires Windows x64, Visual Studio 2022, CMake 3.24+, Qt 6.8+, and LiveKit Client C++ 0.7+.
 
@@ -36,6 +37,7 @@ See [Building](docs/BUILDING.md) for Qt paths, media-capture setup, and other bu
 
 ## Documentation
 
+- [Mobile UI, Android APK and iOS preview](docs/MOBILE.md)
 - [Building and packaging](docs/BUILDING.md)
 - [Usage and command-line options](docs/USAGE.md)
 - [Testing](docs/TESTING.md)

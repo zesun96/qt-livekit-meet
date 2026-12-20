@@ -7,6 +7,7 @@
 | Component | Responsibility |
 | --- | --- |
 | QML pages and components | Join form, meeting layout, media controls, and dialogs. |
+| `qml/mobile`, `MobileActions` | Phone layouts, offline fixtures, permission prompts and camera preview. |
 | `MeetingController` | Expose meeting state and operations to QML. |
 | `LiveKitSession` | Own the SDK room, publications, subscriptions, and devices. |
 | `ParticipantModel`, `ChatModel` | Present participant snapshots and message history. |

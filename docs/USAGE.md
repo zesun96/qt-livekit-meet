@@ -92,5 +92,6 @@ version; Windows uses the four-part file form, such as `0.0.1.0`.
 | `--help`, `-h` | Show options and dependency versions. |
 | `--version`, `-v` | Print the application version. |
 | `--dependency-versions` | Print application and dependency versions. |
+| `--mobile` | Open the [phone layout](MOBILE.md) on desktop. Combine with `--preview` for the offline room. |
 | `--preview` | Open the offline meeting layout without a server or device capture. |
 | `--smoke-test` | Run UI checks and exit; intended for development. |

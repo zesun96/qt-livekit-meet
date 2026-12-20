@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-基于 Qt Quick、C++20 和 [LiveKit Client C++](https://github.com/zesun96/livekit-client-cpp) 的 Windows 桌面会议客户端。
+基于 Qt Quick、C++20 和 [LiveKit Client C++](https://github.com/zesun96/livekit-client-cpp) 的桌面和移动会议客户端。
 
 ## 功能
 
@@ -12,6 +12,7 @@
 - 房间带宽、连接质量信号格及参与者 RTC 诊断信息。
 - 屏幕、窗口共享与本地缩略预览。
 - 会议聊天与未读消息计数。
+- 手机界面，支持 Android 调试包、Release 安装包和 iOS 离线预览。
 
 ## 界面展示
 
@@ -19,7 +20,7 @@
 | --- | --- |
 | <a href="docs/images/join-meeting.png"><img src="docs/images/join-meeting.png" alt="加入会议" width="420"></a> | <a href="docs/images/in-meeting.png"><img src="docs/images/in-meeting.png" alt="会议中" width="420"></a> |
 
-## 构建
+## Windows 构建
 
 需要 Windows x64、Visual Studio 2022、CMake 3.24+、Qt 6.8+ 和 LiveKit Client C++ 0.7+。
 
@@ -36,6 +37,7 @@ Qt 路径、media-capture 配置及其他构建方式见[构建说明](docs/zh/B
 
 ## 文档
 
+- [手机界面、Android 安装包与 iOS 预览](docs/zh/MOBILE.md)
 - [构建与打包](docs/zh/BUILDING.md)
 - [使用与命令行选项](docs/zh/USAGE.md)
 - [测试](docs/zh/TESTING.md)

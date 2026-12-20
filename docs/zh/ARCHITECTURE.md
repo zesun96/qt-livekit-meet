@@ -7,6 +7,7 @@
 | 模块 | 职责 |
 | --- | --- |
 | QML 页面与组件 | 入会表单、会议布局、媒体操作与弹窗。 |
+| `qml/mobile`、`MobileActions` | 手机布局、离线示例、权限申请与摄像头预览。 |
 | `MeetingController` | 向 QML 提供会议状态和操作。 |
 | `LiveKitSession` | 管理 SDK 房间、轨道发布／订阅和设备。 |
 | `ParticipantModel`、`ChatModel` | 提供成员快照和消息历史。 |
