@@ -68,6 +68,8 @@ python tests/run_local_integration.py --hardware
 
 `--camera-only` 在本地房间切换摄像头分辨率并恢复原模式，检查本地画面和远端新轨道，不开启音频。
 
+使用 `--camera-hotplug` 增加热插拔验证。看到第一次提示后拔出摄像头，第二次提示后插回原 USB 口。测试检查重新连接后摄像头仍然关闭，然后主动恢复发布并验证远端画面。
+
 `--hardware` 检查麦克风启停与切换、摄像头本地／远端画面、采集清理，以及数字静音
 播放。没有摄像头时跳过相应检查。通过 `--input-device`、`--output-device`、
 `--camera-device` 选择设备。该用例不测量声学质量。

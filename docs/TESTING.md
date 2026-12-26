@@ -81,6 +81,8 @@ frames, restart, and source-close cleanup. It does not test full-monitor capture
 
 `--camera-only` changes the camera resolution and restores it in a loopback room. It checks the preview and remote tracks with audio disabled.
 
+Use `--camera-hotplug` to run the same test with a physical disconnect. Wait for the first prompt to unplug the selected camera, then reconnect it to the same port after the second prompt. The test checks that capture stays off until explicitly restarted.
+
 `--hardware` checks microphone toggling/switching, camera local/remote frames,
 capture cleanup, and playback of digital silence. Camera checks skip if no
 camera is present. `--input-device`, `--output-device`, and `--camera-device`

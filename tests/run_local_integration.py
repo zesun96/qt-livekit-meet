@@ -23,6 +23,7 @@ def main():
     parser.add_argument("--config", default="Release")
     physical = parser.add_mutually_exclusive_group()
     physical.add_argument("--hardware", action="store_true", help="Opt in to physical microphone, camera and silent speaker tests; run outside the sandbox")
+    physical.add_argument("--camera-hotplug", action="store_true", help="Prompt for a physical camera unplug and reconnect")
     physical.add_argument("--camera-only", action="store_true", help="Test physical camera mode changes without audio")
     physical.add_argument("--screen", action="store_true", help="Capture and share a dedicated test window on the local desktop")
     parser.add_argument("--input-device", default="")
@@ -32,6 +33,9 @@ def main():
     parser.add_argument("--cli", type=Path, default=workspace / "others/lk_2.18.2_windows_amd64/lk.exe")
     args = parser.parse_args()
     env = os.environ.copy()
+    if args.camera_hotplug:
+        args.camera_only = True
+        env["MEET_TEST_CAMERA_HOTPLUG"] = "1"
     if args.camera_only:
         env["MEET_TEST_CAMERA_ONLY"] = "1"
     if args.hardware or args.camera_only:
@@ -87,7 +91,8 @@ logging:
                     time.sleep(0.1)
             pattern = "^meet_hardware_integration$" if (args.hardware or args.camera_only) else "^meet_screen_integration$" if args.screen else "^meet_(room|media|chat)_integration$"
             result = subprocess.run(["ctest", "--test-dir", str(args.build_dir), "-C", args.config,
-                                     "-R", pattern, "--no-tests=error", "--output-on-failure"],
+                                     "-R", pattern, "--no-tests=error", "--output-on-failure",
+                                     *(["--verbose"] if args.camera_hotplug else [])],
                                     env=env, timeout=250)
             return result.returncode
         finally:

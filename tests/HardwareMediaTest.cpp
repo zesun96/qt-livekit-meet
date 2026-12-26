@@ -88,6 +88,23 @@ int main(int argc, char* argv[]) {
         };
         publisher.setCameraEnabled(true);
         if (!received(initial)) return 23;
+        if (qEnvironmentVariable("MEET_TEST_CAMERA_HOTPLUG") == "1") {
+            auto present = [&] {
+                for (const auto& item : publisher.cameras())
+                    if (item.toMap().value("id").toString() == id) return true;
+                return false;
+            };
+            std::cout << "Unplug the selected camera now" << std::endl;
+            if (!waitFor([&] { return !present() && !publisher.cameraEnabled() &&
+                !publisher.videoFrames()->get("local-camera"); }, {}, 40000)) return 28;
+            std::cout << "Camera stopped. Reconnect the camera now" << std::endl;
+            if (!waitFor(present, {}, 40000) || publisher.cameraEnabled()) return 29;
+            std::cout << "Camera detected. Restarting the video track" << std::endl;
+            publisher.selectDevice("camera", id);
+            if (!waitFor([&] { return !publisher.mediaBusy(); }) || publisher.cameraDevice() != id) return 30;
+            publisher.setCameraEnabled(true);
+            if (!received(initial)) return 31;
+        }
         for (const auto& choice : publisher.cameraRates()) {
             const int otherFps = choice.toMap().value("id").toInt();
             if (otherFps == fps || otherFps > 30) continue;
