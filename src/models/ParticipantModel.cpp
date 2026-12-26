@@ -37,6 +37,7 @@ void ParticipantModel::setLocalParticipant(const QString& displayName) {
                                     : QList<MeetingParticipant>{{"local-preview", displayName, true}});
 }
 void ParticipantModel::synchronize(const QList<MeetingParticipant>& participants) {
+    const auto previous = m_speaker >= 0 ? m_participants[m_speaker].identity : QString{};
     QList<MeetingParticipant> normalized;
     QSet<QString> identities;
     for (auto participant : participants) {
@@ -64,6 +65,21 @@ void ParticipantModel::synchronize(const QList<MeetingParticipant>& participants
             m_participants[row] = participant;
             emit dataChanged(index(row), index(row));
         }
+    }
+    // Keep the current speaker through silence and overlapping speech.
+    int selected = -1, best = -1;
+    for (int i = 0; i < m_participants.size(); ++i) {
+        const auto& person = m_participants[i];
+        const int score = (person.speaking ? 8 : 0) + (person.identity == previous ? 4 : 0)
+            + (person.isLocal ? 0 : 2) + (person.cameraEnabled ? 1 : 0);
+        if (score > best) {
+            best = score;
+            selected = i;
+        }
+    }
+    if (m_speaker != selected) {
+        m_speaker = selected;
+        emit speakerChanged();
     }
 }
 void ParticipantModel::clear() { synchronize({}); }

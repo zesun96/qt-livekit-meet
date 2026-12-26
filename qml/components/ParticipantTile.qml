@@ -16,21 +16,23 @@ Rectangle {
     property var statistics: []
     property bool reconnecting: false
     color: "#1b232d"
-    radius: 20
+    readonly property bool compact: height < 130 || width < 165
+    clip: true
+    radius: compact ? 7 : 20
     border.color: participantSpeaking ? "#72d6ba" : "#303c49"
     border.width: participantSpeaking ? 3 : 1
 
     Rectangle {
         visible: !video.hasFrame
         anchors.centerIn: parent
-        width: 96
-        height: 96
-        radius: 48
+        width: Math.min(96, tile.width * 0.6, tile.height * 0.62)
+        height: width
+        radius: width / 2
         color: "#2b4c46"
         Label {
             anchors.centerIn: parent
             text: tile.participantName.trim().slice(0, 1).toUpperCase()
-            font.pixelSize: 40
+            font.pixelSize: Math.max(8, parent.width * 0.42)
             color: "#a5efda"
         }
     }
@@ -49,7 +51,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: 52
+        height: tile.compact ? 23 : 52
         radius: 16
         color: "#b0101419"
     }
@@ -58,11 +60,11 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: 20
+        anchors.margins: tile.compact ? 4 : 20
         text: tile.participantName + (tile.localParticipant ? qsTr(" (You)") : "")
               + (tile.microphoneOn ? "" : qsTr(" · Mic off"))
         textFormat: Text.PlainText
-        font.pixelSize: 16
+        font.pixelSize: tile.compact ? 11 : 16
         elide: Text.ElideRight
     }
 
@@ -71,7 +73,8 @@ Rectangle {
         objectName: "participantStatisticsButton"
         anchors.top: parent.top
         anchors.right: parent.right
-        anchors.margins: 12
+        visible: tile.height >= 78 && tile.width >= 90
+        anchors.margins: tile.compact ? 4 : 12
         implicitWidth: 44
         implicitHeight: 36
         hoverEnabled: true

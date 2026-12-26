@@ -22,6 +22,7 @@ struct MeetingParticipant {
 
 class ParticipantModel final : public QAbstractListModel {
     Q_OBJECT
+    Q_PROPERTY(int speakerIndex READ speakerIndex NOTIFY speakerChanged)
 public:
     enum Role { IdentityRole = Qt::UserRole + 1, DisplayNameRole, IsLocalRole, SpeakingRole,
                 MicrophoneEnabledRole, CameraEnabledRole, VideoTrackRole, ScreenSharingRole, ScreenTrackRole,
@@ -33,6 +34,10 @@ public:
     void setLocalParticipant(const QString& displayName);
     void synchronize(const QList<MeetingParticipant>& participants);
     void clear();
+    int speakerIndex() const { return m_speaker; }
+signals:
+    void speakerChanged();
 private:
     QList<MeetingParticipant> m_participants;
+    int m_speaker = -1;
 };

@@ -337,6 +337,25 @@ int main(int argc, char* argv[]) {
                                         }
                                         previousRight = bounds.right();
                                     }
+                                    auto* page = findItem(window->contentItem(), "meetingPage");
+                                    auto* stage = findItem(window->contentItem(), "participantStage");
+                                    auto* speaker = findItem(window->contentItem(), "speakerLayoutButton");
+                                    auto* grid = findItem(window->contentItem(), "gridLayoutButton");
+                                    QList<MeetingParticipant> people;
+                                    for (int i = 0; i < 82; ++i)
+                                        people.append({QString::number(i), "Guest", false, i == 42});
+                                    controller.participants()->synchronize(people);
+                                    controller.selectScreenShare({});
+                                    if (!page || !stage || !speaker || !grid ||
+                                        page->property("pageCount").toInt() != 2 ||
+                                        stage->property("columns").toInt() != 9 ||
+                                        stage->property("rows").toInt() != 9) { app.exit(21); return; }
+                                    page->setProperty("pageIndex", 1);
+                                    if (stage->property("shown").toInt() != 1) { app.exit(22); return; }
+                                    QMetaObject::invokeMethod(speaker, "clicked");
+                                    if (page->property("featured").toInt() != 42) { app.exit(23); return; }
+                                    QMetaObject::invokeMethod(grid, "clicked");
+                                    if (page->property("featured").toInt() != -1) { app.exit(24); return; }
                                     controller.leave();
                                     QTimer::singleShot(100, &app, [&] {
                                         const bool returned = engine.rootObjects().first()->findChild<QObject*>("joinPage");

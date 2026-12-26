@@ -8,7 +8,18 @@ ColumnLayout {
     id: page
     objectName: "meetingPage"
     required property MeetingController controller
-    spacing: 24
+    spacing: 16
+    property bool speakerView: false
+    property int pageIndex: 0
+    readonly property bool sharing: controller.activeScreenTrack.length > 0
+    readonly property bool spotlight: speakerView && !sharing && tiles.count > 0
+    readonly property int featured: spotlight ? controller.participants.speakerIndex : -1
+    readonly property int remaining: tiles.count - (spotlight ? 1 : 0)
+    readonly property int capacity: sharing || spotlight ? Math.max(1, Math.min(9, Math.floor(stage.width / 150))) : 81
+    readonly property int pageCount: Math.max(1, Math.ceil(remaining / capacity))
+    onPageCountChanged: pageIndex = Math.min(pageIndex, pageCount - 1)
+    onSharingChanged: pageIndex = 0
+    onSpeakerViewChanged: pageIndex = 0
 
     RowLayout {
         Layout.fillWidth: true
@@ -24,6 +35,37 @@ ColumnLayout {
             visible: running
             Layout.preferredWidth: 28
             Layout.preferredHeight: 28
+        }
+        RowLayout {
+            visible: page.pageCount > 1
+            ToolButton {
+                text: "‹"
+                Accessible.name: qsTr("Previous page")
+                enabled: page.pageIndex > 0
+                onClicked: --page.pageIndex
+            }
+            Label { text: (page.pageIndex + 1) + " / " + page.pageCount }
+            ToolButton {
+                text: "›"
+                Accessible.name: qsTr("Next page")
+                enabled: page.pageIndex + 1 < page.pageCount
+                onClicked: ++page.pageIndex
+            }
+        }
+        Row {
+            visible: !page.sharing
+            spacing: 2
+            Repeater {
+                model: [qsTr("Grid"), qsTr("Speaker")]
+                delegate: Button {
+                    required property int index
+                    required property string modelData
+                    objectName: index === 0 ? "gridLayoutButton" : "speakerLayoutButton"
+                    text: modelData
+                    highlighted: page.speakerView === (index === 1)
+                    onClicked: page.speakerView = index === 1
+                }
+            }
         }
         RoomStatistics { controller: page.controller }
     }
@@ -88,49 +130,57 @@ ColumnLayout {
                     onActivated: page.controller.selectScreenShare(currentValue)
                 }
             }
-            ScrollView {
-                id: participantScroll
+            Item {
+                id: stage
+                objectName: "participantStage"
                 Layout.fillWidth: true
-                Layout.fillHeight: page.controller.activeScreenTrack.length === 0
-                Layout.preferredHeight: page.controller.activeScreenTrack.length > 0 ? 120 : -1
-                contentWidth: availableWidth
+                Layout.fillHeight: !page.sharing
+                Layout.preferredHeight: page.sharing ? 112 : 300
                 clip: true
+                readonly property int shown: Math.min(page.capacity, page.remaining - page.pageIndex * page.capacity)
+                readonly property int columns: Math.max(1, page.sharing || page.spotlight
+                    ? shown : Math.min(9, Math.ceil(Math.sqrt(shown))))
+                readonly property int rows: Math.max(1, Math.ceil(shown / columns))
+                readonly property int gap: shown > 16 ? 4 : 10
+                readonly property real mainHeight: page.spotlight && shown > 0
+                    ? height - Math.min(120, height * 0.28) - gap : height
+                readonly property real offset: page.spotlight ? mainHeight + gap : 0
+                readonly property real cellWidth: Math.max(0, (width + gap) / columns - gap)
+                readonly property real cellHeight: Math.max(0, (height - offset + gap) / rows - gap)
 
-                GridLayout {
-                    width: participantScroll.availableWidth
-                    height: Math.max(implicitHeight, participantScroll.availableHeight)
-                    columns: Math.max(1, Math.min(tiles.count, width > 1000 ? 3 : (width > 650 ? 2 : 1)))
-                    columnSpacing: 16
-                    rowSpacing: 16
-
-                    Repeater {
-                        id: tiles
-                        model: page.controller.participants
-                        delegate: ParticipantTile {
-                            required property string displayName
-                            required property bool isLocal
-                            required property bool speaking
-                            required property bool microphoneEnabled
-                            required property string videoTrackId
-                            required property string identity
-                            required property string participantSid
-                            required property int connectionQuality
-                            required property var rtcTracks
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            Layout.minimumHeight: page.controller.activeScreenTrack.length > 0 ? 100 : 200
-                            participantName: displayName
-                            localParticipant: isLocal
-                            participantSpeaking: speaking
-                            microphoneOn: microphoneEnabled
-                            videoTrack: videoTrackId
-                            frames: page.controller.videoFrames
-                            participantIdentity: identity
-                            participantSessionId: participantSid
-                            quality: connectionQuality
-                            statistics: rtcTracks
-                            reconnecting: page.controller.connectionState === "reconnecting"
-                        }
+                Repeater {
+                    id: tiles
+                    model: page.controller.participants
+                    delegate: ParticipantTile {
+                        required property string displayName
+                        required property bool isLocal
+                        required property bool speaking
+                        required property bool microphoneEnabled
+                        required property string videoTrackId
+                        required property string identity
+                        required property string participantSid
+                        required property int connectionQuality
+                        required property var rtcTracks
+                        required property int index
+                        readonly property bool primary: page.featured === index
+                        readonly property int slot: index - (page.featured >= 0 && index > page.featured ? 1 : 0)
+                                                    - page.pageIndex * page.capacity
+                        visible: primary || (slot >= 0 && slot < stage.shown)
+                        x: primary ? 0 : (slot % stage.columns) * (stage.cellWidth + stage.gap)
+                        y: primary ? 0 : stage.offset + Math.floor(slot / stage.columns) * (stage.cellHeight + stage.gap)
+                        width: primary ? stage.width : stage.cellWidth
+                        height: primary ? stage.mainHeight : stage.cellHeight
+                        participantName: displayName
+                        localParticipant: isLocal
+                        participantSpeaking: speaking
+                        microphoneOn: microphoneEnabled
+                        videoTrack: visible ? videoTrackId : ""
+                        frames: page.controller.videoFrames
+                        participantIdentity: identity
+                        participantSessionId: participantSid
+                        quality: connectionQuality
+                        statistics: rtcTracks
+                        reconnecting: page.controller.connectionState === "reconnecting"
                     }
                 }
             }

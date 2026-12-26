@@ -18,6 +18,15 @@ int main(int argc, char* argv[]) {
     check(!controller.inPreview() && controller.participants()->rowCount() == 0,
           "Initial state must have no participants");
     check(controller.roomStatistics().isEmpty(), "Offline rooms must have no invented statistics");
+    ParticipantModel speakers;
+    speakers.synchronize({{"me", "Me", true}, {"a", "A", false, true}, {"b", "B"}});
+    check(speakers.speakerIndex() == 1, "Speaker view should follow active speech");
+    speakers.synchronize({{"me", "Me", true}, {"a", "A"}, {"b", "B", false, true}});
+    check(speakers.speakerIndex() == 2, "Speaker view should switch on new speech");
+    speakers.synchronize({{"a", "A"}, {"b", "B"}});
+    check(speakers.speakerIndex() == 1, "Silence and row removals should preserve speaker identity");
+    speakers.clear();
+    check(speakers.speakerIndex() == -1, "Leaving must reset the active speaker");
     CameraModes modes;
     modes.add({640, 480, 15});
     modes.add({1280, 720, 10});
