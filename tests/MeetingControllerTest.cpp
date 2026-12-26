@@ -1,4 +1,5 @@
 #include "meeting/MeetingController.h"
+#include "meeting/DeviceRouting.h"
 #include "meeting/RtcStatistics.h"
 
 #include <QCoreApplication>
@@ -18,6 +19,12 @@ int main(int argc, char* argv[]) {
     check(!controller.inPreview() && controller.participants()->rowCount() == 0,
           "Initial state must have no participants");
     check(controller.roomStatistics().isEmpty(), "Offline rooms must have no invented statistics");
+    const QVariantList devices{QVariantMap{{"id", ""}}, QVariantMap{{"id", "usb"}},
+                               QVariantMap{{"id", "built-in"}, {"default", true}}};
+    check(deviceRoute(devices, {}).target == "built-in" && deviceRoute(devices, "usb").target == "usb",
+          "System defaults must follow the OS and pinned inputs must stay pinned");
+    check(deviceRoute(devices, "removed").lostSelection && deviceRoute({}, "usb").target.isEmpty(),
+          "Disconnected inputs must be detected even when the final device disappears");
     ParticipantModel speakers;
     speakers.synchronize({{"me", "Me", true}, {"a", "A", false, true}, {"b", "B"}});
     check(speakers.speakerIndex() == 1, "Speaker view should follow active speech");

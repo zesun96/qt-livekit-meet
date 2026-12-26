@@ -1,5 +1,6 @@
 #include "LiveKitSession.h"
 #include "RtcStatistics.h"
+#include "DeviceRouting.h"
 #include <QElapsedTimer>
 #include <QTimer>
 #include <functional>
@@ -139,6 +140,12 @@ struct LiveKitSession::Backend final : QObject {
         media.screenSharing = false;
         screenSourceId.clear();
         screenProbe.invalidate();
+        deviceProbe.invalidate();
+        outputRoute.clear();
+        deviceSnapshot.clear();
+#ifdef LKC_HAS_MEDIA_DEVICE_MONITOR
+        deviceMonitor = {};
+#endif
         statisticsClock.invalidate();
         statistics.reset();
         participantStatistics.clear();
@@ -213,6 +220,16 @@ struct LiveKitSession::Backend final : QObject {
         }
         if (state == SdkState::Connected) connectedOnce = true;
         if (state != SdkState::Connected && state != SdkState::Reconnecting) return;
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+        if (state == SdkState::Connected && (!deviceProbe.isValid() || deviceProbe.elapsed() >= 2000)) {
+            deviceProbe.start();
+            try {
+                enumerateDevices(true);
+            } catch (...) {
+                // A transient enumeration failure leaves the last known routing intact.
+            }
+        }
+#endif
         bool screenUnavailable = media.screenSharing && screen && !screen->IsRunning();
         if (media.screenSharing && screenProbe.isValid() && screenProbe.elapsed() >= 500) {
             screenProbe.restart();
@@ -334,7 +351,7 @@ struct LiveKitSession::Backend final : QObject {
 #endif
         return modes;
     }
-    void enumerateDevices() {
+    void enumerateDevices(bool polling = false) {
         QVariantList inputs{{QVariantMap{{"id", ""}, {"label", tr("System default")}}}};
         QVariantList outputs = inputs, cameras = inputs;
 #if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
@@ -342,15 +359,27 @@ struct LiveKitSession::Backend final : QObject {
         cameras.clear();
 #endif
 #ifdef MEET_WITH_LIVEKIT
-        for (const auto& device : livekit::core::EnumerateMediaDevices()) {
+#ifdef LKC_HAS_MEDIA_DEVICE_MONITOR
+        if (!deviceMonitor.Poll() && polling) return;
+        const auto& devices = deviceMonitor.Devices();
+#else
+        const auto devices = livekit::core::EnumerateMediaDevices();
+#endif
+        for (const auto& device : devices) {
             QVariantMap item{{"id", QString::fromStdString(device.id)},
-                             {"label", QString::fromStdString(device.label)}};
+                             {"label", QString::fromStdString(device.label)}, {"default", device.is_default}};
             using Kind = livekit::core::MediaDeviceKind;
             if (device.kind == Kind::AudioInput) inputs.append(item);
             else if (device.kind == Kind::AudioOutput) outputs.append(item);
             else cameras.append(item);
         }
 #endif
+        const QVariantList snapshot{QVariant(inputs), QVariant(outputs), QVariant(cameras)};
+        if (polling && deviceSnapshot == snapshot) return;
+#if defined(MEET_WITH_LIVEKIT) && !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+        if (room) routeDevices(inputs, outputs, cameras);
+#endif
+        deviceSnapshot = snapshot;
         auto* session = owner;
         if (!media.camera) {
             media.cameraModes = cameras.size() > 1 ? modesFor(media.cameraDevice) : CameraModes{};
@@ -363,6 +392,40 @@ struct LiveKitSession::Backend final : QObject {
             emit session->devicesChanged();
         });
     }
+#if defined(MEET_WITH_LIVEKIT) && !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+    void routeDevices(const QVariantList& inputs, const QVariantList& outputs, const QVariantList& cameras) {
+        const auto mic = deviceRoute(inputs, media.inputDevice);
+        const auto video = deviceRoute(cameras, media.cameraDevice);
+        const auto speaker = deviceRoute(outputs, media.outputDevice);
+        QStringList warnings;
+        if (mic.lostSelection) media.inputDevice.clear();
+        if (video.lostSelection) media.cameraDevice.clear();
+        if (speaker.lostSelection) media.outputDevice.clear();
+        if (media.microphone && microphone) {
+            if (mic.lostSelection || mic.target.isEmpty() ||
+                (microphone->DeviceId() != mic.target.toStdString() && !microphone->SwitchDevice(mic.target.toStdString()))) {
+                const auto error = microphoneEnabled(false);
+                warnings << (error.isEmpty() ? tr("Microphone disconnected. Turn it on to resume.") : error);
+            }
+        }
+        if (media.camera && camera && (video.lostSelection || video.target.isEmpty() ||
+            std::none_of(cameras.begin(), cameras.end(), [&](const auto& entry) {
+                return entry.toMap().value("id").toString().toStdString() == camera->DeviceId();
+            }))) {
+            const auto error = cameraEnabled(false);
+            warnings << (error.isEmpty() ? tr("Camera disconnected. Turn it on to resume.") : error);
+        }
+        if (speaker.target != outputRoute) {
+            if (speaker.target.isEmpty() || room->SetAudioOutputDevice(speaker.target.toStdString()))
+                outputRoute = speaker.target;
+            else warnings << tr("Could not switch to the available speaker.");
+        }
+        if (!warnings.isEmpty()) {
+            auto* session = owner;
+            post([session, warnings] { emit session->errorOccurred(warnings.join(" ")); });
+        }
+    }
+#endif
     void readVideo() {
 #ifdef MEET_WITH_LIVEKIT
         for (auto& [sid, stream] : streams) {
@@ -685,6 +748,7 @@ struct LiveKitSession::Backend final : QObject {
         } else if (kind == "output") {
             if (!room->SetAudioOutputDevice(actualId)) return tr("Could not switch speaker.");
             media.outputDevice = id;
+            outputRoute = QString::fromStdString(actualId);
         } else if (kind == "camera") {
 #if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
             if (camera && media.camera && !camera->SwitchDevice(actualId)) return tr("Could not switch camera.");
@@ -757,6 +821,12 @@ struct LiveKitSession::Backend final : QObject {
     QTimer* videoTimer;
     QString screenSourceId;
     QElapsedTimer screenProbe;
+    QElapsedTimer deviceProbe;
+    QString outputRoute;
+    QVariantList deviceSnapshot;
+#ifdef LKC_HAS_MEDIA_DEVICE_MONITOR
+    livekit::core::MediaDeviceMonitor deviceMonitor;
+#endif
     QElapsedTimer statisticsClock;
     RtcStatistics statistics;
     QHash<QString, QVariantList> participantStatistics;
