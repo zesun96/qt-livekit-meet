@@ -11,7 +11,7 @@
 - 在 Windows 和 Linux 上选择摄像头分辨率和帧率。
 - 桌面端支持每页最多 9×9 的宫格布局和自动跟随发言人的布局。
 - 房间带宽、连接质量信号格及参与者 RTC 诊断信息。
-- 屏幕、窗口共享与本地缩略预览。
+- 屏幕和窗口共享，支持本地预览或 Wayland 系统选择器。
 - 会议聊天与未读消息计数。
 - 手机界面，支持 Android 调试包和 Release 安装包。
 - [macOS 和 iOS 实验版客户端](docs/zh/BUILDING.md#apple)与[离线预览](docs/zh/MOBILE.md#apple-离线预览)。

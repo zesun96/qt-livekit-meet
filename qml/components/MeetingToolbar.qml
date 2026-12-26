@@ -183,12 +183,14 @@ Rectangle {
         }
         MeetingButton {
             objectName: "screenShareButton"
-            hint: bar.controller.screenSharing ? qsTr("Stop sharing") : qsTr("Share screen")
-            iconName: bar.controller.screenSharing ? "stop" : "screen"
-            active: bar.controller.screenSharing
-            enabled: bar.mediaReady && (bar.controller.canPublishScreen || bar.controller.screenSharing)
+            readonly property bool sharing: bar.controller.screenSharing || bar.controller.screenPending
+            hint: bar.controller.screenPending ? qsTr("Cancel screen selection") : sharing ? qsTr("Stop sharing") : qsTr("Share screen")
+            iconName: sharing ? "stop" : "screen"
+            active: sharing
+            enabled: bar.mediaReady && (bar.controller.canPublishScreen || sharing)
             onClicked: {
-                if (bar.controller.screenSharing) bar.controller.stopScreenShare()
+                if (sharing) bar.controller.stopScreenShare()
+                else if (bar.controller.systemScreenPicker) bar.controller.startScreenShare("portal:desktop")
                 else bar.shareRequested()
             }
         }

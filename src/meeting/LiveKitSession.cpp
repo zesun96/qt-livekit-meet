@@ -138,6 +138,7 @@ struct LiveKitSession::Backend final : QObject {
         media.canSendChat = false;
         media.canPublishScreen = false;
         media.screenSharing = false;
+        media.screenPending = false;
         screenSourceId.clear();
         screenProbe.invalidate();
         deviceProbe.invalidate();
@@ -230,6 +231,19 @@ struct LiveKitSession::Backend final : QObject {
             }
         }
 #endif
+        if (media.screenPending && state == SdkState::Connected) {
+            QString error;
+            if (!screen->IsRunning() || screenProbe.elapsed() > 120000) {
+                screenEnabled(false, {});
+                error = tr("Screen selection was cancelled or unavailable.");
+            } else if (screenSource->Width()) {
+                error = publishScreen(screenSourceId);
+            }
+            if (!error.isEmpty()) {
+                auto* session = owner;
+                post([session, error] { emit session->errorOccurred(error); });
+            }
+        }
         bool screenUnavailable = media.screenSharing && screen && !screen->IsRunning();
         if (media.screenSharing && screenProbe.isValid() && screenProbe.elapsed() >= 500) {
             screenProbe.restart();
@@ -652,6 +666,7 @@ struct LiveKitSession::Backend final : QObject {
         if (enabled && !allowed(livekit::core::TrackSource::ScreenShare)) return tr("Screen sharing is not allowed by this token.");
         if (screen) screen->Stop();
         media.screenSharing = false;
+        media.screenPending = false;
         screenSourceId.clear();
         screenProbe.invalidate();
         owner->m_videoFrames.remove("local-screen");
@@ -690,6 +705,13 @@ struct LiveKitSession::Backend final : QObject {
             owner->m_videoFrames.remove("local-screen");
             return tr("Could not capture the selected screen or window. Check system permissions.");
         }
+        if (sourceId == "portal:desktop") {
+            // The compositor may wait indefinitely for user consent. Keep the room worker free.
+            media.screenPending = true;
+            screenSourceId = sourceId;
+            screenProbe.start();
+            return {};
+        }
         QElapsedTimer firstFrame; firstFrame.start();
         while (!source->Width() && firstFrame.elapsed() < 3000) QThread::msleep(10);
         if (!source->Width()) {
@@ -697,7 +719,11 @@ struct LiveKitSession::Backend final : QObject {
             owner->m_videoFrames.remove("local-screen");
             return tr("The selected source did not deliver a screen frame. Check that the window is visible.");
         }
-        screenTrack = room->GetLocalParticipant()->CreateLocalVideoTrackUnique("screen", source);
+        return publishScreen(sourceId);
+    }
+    QString publishScreen(const QString& sourceId) {
+        media.screenPending = false;
+        screenTrack = room->GetLocalParticipant()->CreateLocalVideoTrackUnique("screen", screenSource.get());
         livekit::core::TrackPublishOptions options;
         options.source = livekit::core::TrackSource::ScreenShare;
         options.simulcast = false;
@@ -874,6 +900,7 @@ void LiveKitSession::setState(State state) {
         m_media.canSendChat = false;
         m_media.canPublishScreen = false;
         m_media.screenSharing = false;
+        m_media.screenPending = false;
         m_screenSources.clear();
         emit screenSourcesChanged();
         m_localIdentity.clear();

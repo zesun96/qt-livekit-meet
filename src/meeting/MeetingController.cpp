@@ -143,6 +143,7 @@ void MeetingController::requestScreenPreviews(const QStringList& sources) {
     QStringList valid;
     const auto available = screenSources();
     for (const auto& id : sources) {
+        if (id == "portal:desktop") continue;
         if (std::any_of(available.begin(), available.end(), [&](const auto& entry) {
             return entry.toMap().value("id").toString() == id;
         })) valid.append(id);

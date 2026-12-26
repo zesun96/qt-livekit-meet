@@ -41,6 +41,8 @@ class MeetingController final : public QObject {
     Q_PROPERTY(int unreadMessages READ unreadMessages NOTIFY chatStateChanged)
     Q_PROPERTY(bool chatSending READ chatSending NOTIFY chatStateChanged)
     Q_PROPERTY(bool canSendChat READ canSendChat NOTIFY mediaChanged)
+    Q_PROPERTY(bool screenPending READ screenPending NOTIFY mediaChanged)
+    Q_PROPERTY(bool systemScreenPicker READ systemScreenPicker CONSTANT)
     Q_PROPERTY(bool screenSharing READ screenSharing NOTIFY mediaChanged)
     Q_PROPERTY(bool canPublishScreen READ canPublishScreen NOTIFY mediaChanged)
     Q_PROPERTY(QVariantList screenSources READ screenSources NOTIFY screenSourcesChanged)
@@ -89,6 +91,14 @@ public:
     int unreadMessages() const { return m_unreadMessages; }
     bool chatSending() const { return m_session.chatSending(); }
     bool canSendChat() const { return m_session.media().canSendChat; }
+    bool screenPending() const { return m_session.media().screenPending; }
+    bool systemScreenPicker() const {
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+        return qgetenv("XDG_SESSION_TYPE") == "wayland" || !qgetenv("WAYLAND_DISPLAY").isEmpty();
+#else
+        return false;
+#endif
+    }
     bool screenSharing() const { return m_session.media().screenSharing; }
     bool canPublishScreen() const { return m_session.media().canPublishScreen; }
     QVariantList screenSources() const { return m_session.screenSources(); }

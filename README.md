@@ -11,7 +11,7 @@ A desktop and mobile client for [LiveKit](https://github.com/zesun96/livekit-cli
 - Camera resolution and frame rate selection on Windows and Linux.
 - Desktop grid with up to 9×9 tiles per page and an active speaker view.
 - Room bandwidth, connection quality indicators, and participant RTC diagnostics.
-- Screen and window sharing with local thumbnail previews.
+- Screen and window sharing with local previews or the Wayland system picker.
 - Meeting chat with unread message counts.
 - Phone layouts with Android Debug and Release APKs.
 - [Experimental macOS and iOS clients](docs/BUILDING.md#apple) and [offline previews](docs/MOBILE.md#apple-offline-previews).

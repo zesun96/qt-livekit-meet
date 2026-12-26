@@ -8,6 +8,10 @@ Windows and Linux camera settings require `media-capture` 1bb6318 or later. Linu
 `libjpeg-dev`. The camera defaults to the supported mode closest to 1280×720 at 30 FPS.
 Changing a setting while publishing restarts the camera track.
 
+Wayland requires `media-capture` e169796 or later, libportal 0.7+, GStreamer app/video headers,
+`gstreamer1.0-pipewire` and a working desktop portal. Use `-DMEDIA_CAPTURE_WAYLAND=OFF`
+for an X11-only build. The system picker opens only when you start sharing.
+
 ## Apple
 
 Experimental arm64 builds target macOS 13+ and iOS 16+ devices. Install Xcode,

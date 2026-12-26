@@ -18,6 +18,7 @@ struct MeetingMediaState {
     bool canSendChat = false;
     bool canPublishScreen = false;
     bool screenSharing = false;
+    bool screenPending = false;
     bool playback = true;
     QString inputDevice;
     QString outputDevice;
