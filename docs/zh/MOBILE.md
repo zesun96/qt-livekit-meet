@@ -105,7 +105,7 @@ cmake --preset macos-preview
 cmake --build --preset macos-preview
 ctest --test-dir out/build/macos-preview --output-on-failure
 
-# Apple Silicon 模拟器
+# Qt 6.8 的 x86_64 模拟器（Apple Silicon 需要 Rosetta）
 cmake --preset ios-simulator-preview
 cmake --build --preset ios-simulator-preview
 

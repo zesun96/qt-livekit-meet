@@ -123,7 +123,7 @@ cmake --preset macos-preview
 cmake --build --preset macos-preview
 ctest --test-dir out/build/macos-preview --output-on-failure
 
-# Apple Silicon simulator
+# Qt 6.8 x86_64 simulator (Rosetta on Apple Silicon)
 cmake --preset ios-simulator-preview
 cmake --build --preset ios-simulator-preview
 

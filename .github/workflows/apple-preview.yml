@@ -10,12 +10,17 @@ permissions:
 
 jobs:
   preview:
-    runs-on: macos-15
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos, ios]
+        include:
+          - platform: macos
+            runner: macos-15
+          # Qt 6.8 supplies x86_64 simulator libraries and arm64 device libraries.
+          - platform: ios
+            runner: macos-15-intel
     env:
       QT_HOST_PATH: ${{ github.workspace }}/Qt/6.8.3/macos
       QT_IOS_ROOT: ${{ github.workspace }}/Qt/6.8.3/ios
