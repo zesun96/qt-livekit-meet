@@ -25,6 +25,33 @@ void updateDisplayRotation() {
 #endif
 #endif
 
+#if defined(MEET_MOBILE_MEDIA) && defined(Q_OS_IOS)
+void updateMeetingBackground(bool connected, bool background);
+#endif
+
+void MobileActions::syncBackground() {
+#ifdef MEET_MOBILE_MEDIA
+    const auto state = m_controller.connectionState();
+    const bool active = state == "connected" || (m_backgroundActive && state == "reconnecting");
+    const bool mic = active && m_controller.microphoneEnabled();
+#ifdef Q_OS_ANDROID
+    if (active && QGuiApplication::applicationState() != Qt::ApplicationActive) {
+        m_hidden = true;
+        return;
+    }
+    if (active == m_backgroundActive && mic == m_backgroundMic && !m_hidden) return;
+    const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+    if (!activity.isValid() || !activity.className().endsWith("MeetActivity")) return;
+    activity.callMethod<void>("updateMeeting", "(ZZ)V", jboolean(active), jboolean(mic));
+    m_hidden = false;
+#elif defined(Q_OS_IOS)
+    updateMeetingBackground(active, m_hidden);
+#endif
+    m_backgroundActive = active;
+    m_backgroundMic = mic;
+#endif
+}
+
 MobileActions::MobileActions(MeetingController& controller) : m_controller(controller) {
     connect(&controller, &MeetingController::stateChanged, this, [this] {
         if (!m_controller.meetingVisible()) {
@@ -33,8 +60,10 @@ MobileActions::MobileActions(MeetingController& controller) : m_controller(contr
             m_front = true;
             report({});
         }
+        syncBackground();
         startNext();
     });
+    connect(&controller, &MeetingController::mediaChanged, this, &MobileActions::syncBackground);
     connect(&controller, &MeetingController::mediaChanged, this, &MobileActions::startNext,
             Qt::QueuedConnection);
 #ifdef MEET_MOBILE_MEDIA
@@ -59,7 +88,16 @@ MobileActions::MobileActions(MeetingController& controller) : m_controller(contr
     connect(&controller, &MeetingController::mediaChanged, this, updateLens);
 #endif
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](auto state) {
+        if (state == Qt::ApplicationActive) {
+#ifdef Q_OS_IOS
+            m_hidden = false;
+#endif
+            syncBackground();
+            return;
+        }
         if (state != Qt::ApplicationSuspended && state != Qt::ApplicationHidden) return;
+        m_hidden = true;
+        syncBackground();
         ++m_epoch;
         m_startCamera = m_startMic = m_readyMic = false;
         stopPreview();
@@ -69,7 +107,18 @@ MobileActions::MobileActions(MeetingController& controller) : m_controller(contr
 #endif
 }
 
-MobileActions::~MobileActions() { stopPreview(); }
+MobileActions::~MobileActions() {
+    stopPreview();
+#if defined(MEET_MOBILE_MEDIA) && defined(Q_OS_IOS)
+    updateMeetingBackground(false, false);
+#elif defined(MEET_MOBILE_MEDIA) && defined(Q_OS_ANDROID)
+    if (m_backgroundActive) {
+        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+        if (activity.isValid() && activity.className().endsWith("MeetActivity"))
+            activity.callMethod<void>("updateMeeting", "(ZZ)V", jboolean(false), jboolean(false));
+    }
+#endif
+}
 
 bool MobileActions::hasCapture() const {
 #ifdef MEET_MOBILE_MEDIA

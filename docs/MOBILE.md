@@ -31,6 +31,17 @@ A remote screen share takes the main view. Starting a phone screen share
 is unavailable. After returning from the background you may need to turn
 the camera on again.
 
+## Background audio
+
+A connected meeting keeps audio active during reconnection and when you switch apps.
+The camera turns off in the background. Turn it back on manually when you return.
+On Android, allow notifications for a persistent meeting notification. Tap it to reopen
+the meeting. The foreground service adds microphone access only while publishing audio.
+On iOS, allow local notifications to see a reminder when the app enters the background.
+The reminder is removed when you return or disconnect. Audio background execution depends
+on an active audio session and system policy. Closing the app does not preserve the call.
+Offline previews do not start a service or request notification permission.
+
 ## Android
 
 Use matching Qt 6.10.3 host and Android kits, CMake 3.24+, Ninja, JDK 17,

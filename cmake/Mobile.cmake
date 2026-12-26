@@ -25,7 +25,8 @@ if(ANDROID)
   # Stage a single manifest for this build tree. Qt fills its version and library placeholders.
   set(meet_android_dir "${CMAKE_CURRENT_BINARY_DIR}/meet-android")
   configure_file(android/AndroidManifest.xml.in "${meet_android_dir}/AndroidManifest.xml" @ONLY)
-  foreach(asset IN ITEMS res/drawable-nodpi/meet_icon.png src/io/livekitcpp/meet/MeetActivity.java)
+  foreach(asset IN ITEMS res/drawable-nodpi/meet_icon.png src/io/livekitcpp/meet/MeetActivity.java
+      src/io/livekitcpp/meet/MeetingService.java)
     configure_file("android/${asset}" "${meet_android_dir}/${asset}" COPYONLY)
   endforeach()
 
@@ -47,6 +48,12 @@ if(ANDROID)
     endif()
   endif()
 elseif(IOS)
+  if(MEET_WITH_LIVEKIT)
+    enable_language(OBJCXX)
+    target_sources(qt_livekit_meet PRIVATE src/platform/MeetingBackground.mm)
+    set_source_files_properties(src/platform/MeetingBackground.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(qt_livekit_meet PRIVATE "-framework AVFoundation" "-framework UserNotifications")
+  endif()
   set_target_properties(qt_livekit_meet PROPERTIES
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_GUI_IDENTIFIER "io.livekitcpp.meet.dev"

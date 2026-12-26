@@ -13,7 +13,7 @@ A desktop and mobile client for [LiveKit](https://github.com/zesun96/livekit-cli
 - Room bandwidth, connection quality indicators, and participant RTC diagnostics.
 - Screen and window sharing with local previews or the Wayland system picker.
 - Meeting chat with unread message counts.
-- Phone layouts with Android Debug and Release APKs.
+- Mobile meeting notifications and background audio on Android and iOS.
 - [Experimental macOS and iOS clients](docs/BUILDING.md#apple) and [offline previews](docs/MOBILE.md#apple-offline-previews).
 
 ## Screenshots

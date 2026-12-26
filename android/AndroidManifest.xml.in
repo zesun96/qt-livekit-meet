@@ -8,12 +8,19 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <application android:name="org.qtproject.qt.android.bindings.QtApplication"
         android:label="@meet_android_label@" android:icon="@drawable/meet_icon" android:allowBackup="false"
         android:hardwareAccelerated="true" android:theme="@android:style/Theme.Material.NoActionBar">
+        <service android:name="io.livekitcpp.meet.MeetingService"
+            android:exported="false" android:stopWithTask="true"
+            android:foregroundServiceType="mediaPlayback|microphone" />
         <activity android:name="io.livekitcpp.meet.MeetActivity"
             android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density"
             android:windowSoftInputMode="adjustResize" android:launchMode="singleTop"

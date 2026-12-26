@@ -1,5 +1,8 @@
 package io.livekitcpp.meet;
 
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
@@ -9,6 +12,29 @@ import android.view.WindowInsets;
 import org.qtproject.qt.android.bindings.QtActivity;
 
 public final class MeetActivity extends QtActivity {
+    private boolean askedForNotifications;
+
+    public void updateMeeting(boolean connected, boolean microphone) {
+        runOnUiThread(() -> {
+            Intent service = new Intent(this, MeetingService.class);
+            if (!connected) {
+                stopService(service);
+                return;
+            }
+            try {
+                startForegroundService(service.putExtra("mic", microphone));
+            } catch (IllegalStateException | SecurityException unavailable) {
+                // If the activity lost visibility during connection, retry on resume.
+                return;
+            }
+            if (!askedForNotifications && Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                askedForNotifications = true;
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4101);
+            }
+        });
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);

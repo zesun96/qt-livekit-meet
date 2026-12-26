@@ -37,6 +37,10 @@ private:
     void approved(bool camera, bool inRoom);
     void stopPreview();
     void startNext();
+    void syncBackground();
+    bool m_backgroundActive = false;
+    bool m_backgroundMic = false;
+    bool m_hidden = false;
     void report(const QString& error);
     MeetingController& m_controller;
     QString m_error;
