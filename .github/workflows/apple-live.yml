@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: zesun96/livekit-client-cpp
-          ref: 73bd7f49c96720f7aaa0c3428cfb19485c12d5d2
+          ref: 1f3428aa6c50147e583647053ab519ce3367d783
           path: out/sdk
       - uses: actions/checkout@v6
         with:
