@@ -4,6 +4,45 @@
 
 Android 和 iOS 构建步骤见[移动端说明](MOBILE.md)。
 
+## Apple
+
+实验版支持 arm64 Mac（macOS 13+）和 iPhone、iPad（iOS 16+）。
+在 Mac 上安装 Xcode、CMake、Ninja 和 Qt 6.8.3。将 `livekit-client-cpp` 和
+`media-capture` 放到本仓库的同级目录，版本见[构建工作流](../../.github/workflows/apple-live.yml)。
+在本仓库根目录使用 Bash 执行以下命令。构建 iOS 时将 `sdk` 改为 `iphoneos`，
+设置 `TEAM_ID` 并在 Xcode 中选用团队可用的应用标识符。
+
+```bash
+export QT_HOST_PATH="$HOME/Qt/6.8.3/macos"
+export QT_IOS_ROOT="$HOME/Qt/6.8.3/ios"
+sdk=macosx
+out="$PWD/out/live-$sdk"
+bash ../livekit-client-cpp/pkg/apple/prepare.sh "$sdk" "$out/deps"
+args=(-DMEET_WITH_LIVEKIT=ON -DMEET_LIVEKIT_SOURCE_DIR="$PWD/../livekit-client-cpp"
+      -DLKC_APPLE_PREFIX="$out/deps" -DMEDIA_CAPTURE_ROOT="$PWD/../media-capture"
+      -DCMAKE_OSX_ARCHITECTURES=arm64 -DLIBWEBRTC_USE_H264=OFF)
+if [[ "$sdk" == iphoneos ]]; then
+  cmake --preset ios-preview -B "$out/build" -DCMAKE_OSX_SYSROOT=iphoneos \
+    -DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM="$TEAM_ID" "${args[@]}"
+  cmake --build "$out/build" --config Release --target qt_livekit_meet -- -sdk iphoneos
+else
+  cmake --preset macos-preview -B "$out/build" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 "${args[@]}"
+  cmake --build "$out/build" --target qt_livekit_meet
+  cmake --install "$out/build" --prefix "$out/dist"
+fi
+```
+
+工作流生成 macOS 应用压缩包和未签名的 iOS 真机 IPA。安装到 iPhone 前需要签名。
+Mac 支持显示器共享，暂不支持单窗口共享。iOS 暂不支持发布屏幕。
+可在 Mac 上启用 `MEET_BUILD_INTEGRATION_TESTS=ON` 并构建所有目标，
+然后在 `livekit-server` 位于 PATH 且端口 7880 空闲时运行
+`python3 tests/apple/local_room.py "$out/build"` 测试入会、聊天和合成媒体。
+
+iOS 集成测试构建可选读取应用包内的 `MeetObserver.json`，其中包含 `url` 和
+`token` 字段。仅限本地测试，在签名前添加。令牌须限定至 `test` 房间，
+允许订阅，明确禁止发布媒体和数据，剩余有效期不超过五分钟。应用静音观察约
+25 秒后退房并显示结果。构建工作流不写入令牌。
+
 ## Windows 环境要求
 
 - Windows x64，Visual Studio 2022 C++ 工具链。

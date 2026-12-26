@@ -13,7 +13,7 @@
 - 屏幕、窗口共享与本地缩略预览。
 - 会议聊天与未读消息计数。
 - 手机界面，支持 Android 调试包和 Release 安装包。
-- [macOS 和 iOS 离线预览](docs/zh/MOBILE.md#apple-离线预览)。
+- [macOS 和 iOS 实验版客户端](docs/zh/BUILDING.md#apple)与[离线预览](docs/zh/MOBILE.md#apple-离线预览)。
 
 ## 界面展示
 
@@ -38,7 +38,7 @@ Qt 路径、media-capture 配置及其他构建方式见[构建说明](docs/zh/B
 
 ## 文档
 
-- [手机界面、Android 安装包与 iOS 预览](docs/zh/MOBILE.md)
+- [手机界面、Android 安装包与 iOS 构建](docs/zh/MOBILE.md)
 - [构建与打包](docs/zh/BUILDING.md)
 - [使用与命令行选项](docs/zh/USAGE.md)
 - [测试](docs/zh/TESTING.md)

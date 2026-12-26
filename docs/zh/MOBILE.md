@@ -117,4 +117,5 @@ open out/build/ios-preview/QtLiveKitMeet.xcodeproj
 
 Apple offline previews 工作流分别打包 macOS 应用、模拟器应用和未签名的 arm64 真机 IPA。
 在 iPhone 上安装前需要签名。模拟器使用独立构建。三个预览均使用
-`MEET_WITH_LIVEKIT=OFF`，无需麦克风或摄像头权限。真实入会还需要 Apple 平台的 SDK 和原生媒体适配。
+`MEET_WITH_LIVEKIT=OFF`，无需麦克风或摄像头权限。真实入会请按
+[Apple 客户端构建说明](BUILDING.md#apple)操作。访问局域网会议时，请在手机上使用服务器的局域网地址并允许本地网络访问。

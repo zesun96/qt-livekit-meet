@@ -4,6 +4,49 @@
 
 See [Mobile builds](MOBILE.md) for Android and iOS.
 
+## Apple
+
+Experimental arm64 builds target macOS 13+ and iOS 16+ devices. Install Xcode,
+CMake, Ninja and Qt 6.8.3 on a Mac. Check out `livekit-client-cpp` and
+`media-capture` as siblings at the revisions in the
+[build workflow](../.github/workflows/apple-live.yml). Run Bash from this repository.
+For iOS set `sdk=iphoneos`, export `TEAM_ID` and select a bundle identifier
+available to that team in Xcode.
+
+```bash
+export QT_HOST_PATH="$HOME/Qt/6.8.3/macos"
+export QT_IOS_ROOT="$HOME/Qt/6.8.3/ios"
+sdk=macosx
+out="$PWD/out/live-$sdk"
+bash ../livekit-client-cpp/pkg/apple/prepare.sh "$sdk" "$out/deps"
+args=(-DMEET_WITH_LIVEKIT=ON -DMEET_LIVEKIT_SOURCE_DIR="$PWD/../livekit-client-cpp"
+      -DLKC_APPLE_PREFIX="$out/deps" -DMEDIA_CAPTURE_ROOT="$PWD/../media-capture"
+      -DCMAKE_OSX_ARCHITECTURES=arm64 -DLIBWEBRTC_USE_H264=OFF)
+if [[ "$sdk" == iphoneos ]]; then
+  cmake --preset ios-preview -B "$out/build" -DCMAKE_OSX_SYSROOT=iphoneos \
+    -DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM="$TEAM_ID" "${args[@]}"
+  cmake --build "$out/build" --config Release --target qt_livekit_meet -- -sdk iphoneos
+else
+  cmake --preset macos-preview -B "$out/build" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 "${args[@]}"
+  cmake --build "$out/build" --target qt_livekit_meet
+  cmake --install "$out/build" --prefix "$out/dist"
+fi
+```
+
+The workflow packages a macOS app and an unsigned iOS device IPA. Sign the IPA
+before installing on an iPhone. Mac sharing supports displays only. iOS screen
+publishing is unavailable. For room, chat and synthetic media tests on macOS,
+enable `MEET_BUILD_INTEGRATION_TESTS=ON`, build all targets and run
+`python3 tests/apple/local_room.py "$out/build"` with `livekit-server` on PATH
+and port 7880 free.
+
+An iOS integration build optionally reads `url` and `token` from
+`MeetObserver.json` in the app bundle. Add this file locally before signing
+only for a device test. Use a token restricted to room `test` with subscription
+enabled, media and data publishing explicitly disabled and at most five minutes
+remaining. The app observes silently for about 25 seconds, leaves and displays
+the result. CI packages contain no token.
+
 ## Windows requirements
 
 - Windows x64 and Visual Studio 2022 with the C++ toolchain.

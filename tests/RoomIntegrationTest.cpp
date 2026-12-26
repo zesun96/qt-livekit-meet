@@ -35,7 +35,10 @@ int main(int argc, char* argv[]) {
         b.join(url, tokenB);
         if (!waitFor([&] { return connected(a) && connected(b) &&
             a.participants()->rowCount() == 2 && b.participants()->rowCount() == 2; })) {
-            std::cerr << "Two-client participant synchronization failed\n";
+            std::cerr << "Two-client participant synchronization failed in cycle " << cycle + 1
+                      << ", A " << a.connectionState().toStdString() << " (" << a.participants()->rowCount()
+                      << "), B " << b.connectionState().toStdString() << " (" << b.participants()->rowCount()
+                      << ")\n";
             return 1;
         }
         if (a.roomName().isEmpty() || a.roomName() != b.roomName()) return 2;

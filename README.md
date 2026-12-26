@@ -13,7 +13,7 @@ A desktop and mobile client for [LiveKit](https://github.com/zesun96/livekit-cli
 - Screen and window sharing with local thumbnail previews.
 - Meeting chat with unread message counts.
 - Phone layouts with Android Debug and Release APKs.
-- [Offline previews for macOS and iOS](docs/MOBILE.md#apple-offline-previews).
+- [Experimental macOS and iOS clients](docs/BUILDING.md#apple) and [offline previews](docs/MOBILE.md#apple-offline-previews).
 
 ## Screenshots
 
@@ -38,7 +38,7 @@ See [Building](docs/BUILDING.md) for Qt paths, media-capture setup, and other bu
 
 ## Documentation
 
-- [Mobile UI, Android APK and iOS preview](docs/MOBILE.md)
+- [Mobile UI, Android APK and iOS builds](docs/MOBILE.md)
 - [Building and packaging](docs/BUILDING.md)
 - [Usage and command-line options](docs/USAGE.md)
 - [Testing](docs/TESTING.md)

@@ -30,7 +30,8 @@ def main(build):
     key, secret = "test-" + secrets.token_hex(6), secrets.token_hex(32)
     url = "http://127.0.0.1:7880"
     server = subprocess.Popen(
-        ["livekit-server", "--bind", "127.0.0.1", "--node-ip", "127.0.0.1"],
+        ["livekit-server", "--bind", "127.0.0.1", "--node-ip", "127.0.0.1",
+         "--config-body", "rtc:\n  enable_loopback_candidate: true\n"],
         env=dict(os.environ, LIVEKIT_KEYS=f"{key}: {secret}"),
         stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     try:
@@ -46,14 +47,19 @@ def main(build):
         else:
             raise TimeoutError("LiveKit did not become ready")
 
+        failed = []
         for test in ("room", "chat", "media"):
             room = "apple-" + secrets.token_hex(6)
             env = dict(os.environ, MEET_TEST_URL=url)
             for name in "ABC":
                 env["MEET_TEST_TOKEN_" + name] = token(key, secret, name, room)
-            subprocess.run(["ctest", "--test-dir", build, "--no-tests=error",
-                            "-R", f"^meet_{test}_integration$", "--output-on-failure"],
-                           env=env, check=True, timeout=135)
+            result = subprocess.run(["ctest", "--test-dir", build, "--no-tests=error",
+                                     "-R", f"^meet_{test}_integration$", "--output-on-failure"],
+                                    env=env, timeout=135)
+            if result.returncode:
+                failed.append(test)
+        if failed:
+            raise RuntimeError("Failed integrations: " + ", ".join(failed))
     finally:
         server.terminate()
         try:

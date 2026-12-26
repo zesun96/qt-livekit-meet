@@ -136,5 +136,6 @@ open out/build/ios-preview/QtLiveKitMeet.xcodeproj
 The Apple offline previews workflow packages the macOS app, the simulator app
 and an unsigned arm64 device IPA. The IPA requires signing for installation on an
 iPhone. The simulator uses its own build. All three previews use
-`MEET_WITH_LIVEKIT=OFF`. Live meetings require an Apple build of the SDK and
-native media adapters.
+`MEET_WITH_LIVEKIT=OFF`. For live meetings follow the
+[Apple client build instructions](BUILDING.md#apple). Allow local network
+access for a LAN server. Use the server's LAN address on the phone.
