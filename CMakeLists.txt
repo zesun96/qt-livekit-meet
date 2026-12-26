@@ -8,7 +8,7 @@ if(NOT meet_version MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
 endif()
 project(QtLiveKitMeet VERSION ${meet_version} LANGUAGES CXX)
 if(APPLE)
-  enable_language(C OBJCXX)
+  enable_language(C OBJC OBJCXX)
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION.txt")
 
