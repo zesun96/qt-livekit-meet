@@ -43,6 +43,11 @@ iOS 集成测试构建可选读取应用包内的 `MeetObserver.json`，其中�
 允许订阅，明确禁止发布媒体和数据，剩余有效期不超过五分钟。应用静音观察约
 25 秒后退房并显示结果。构建工作流不写入令牌。
 
+测试发布时仅放入 `MeetCaptureTest.json`，字段和有效期限制相同。
+令牌须限定至 `test` 房间，允许发布且来源仅限 `camera` 和 `microphone`，
+禁止订阅和发布数据。入会后点 Camera 和 Mic 开始采集。应用约一分钟后退房。
+请在另一客户端检查实际收到的音视频帧。
+
 ## Windows 环境要求
 
 - Windows x64，Visual Studio 2022 C++ 工具链。

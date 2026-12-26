@@ -47,6 +47,12 @@ enabled, media and data publishing explicitly disabled and at most five minutes
 remaining. The app observes silently for about 25 seconds, leaves and displays
 the result. CI packages contain no token.
 
+To test publishing, use only `MeetCaptureTest.json` with the same fields and
+expiry limit. Enable publishing for exactly `camera` and `microphone`, disable
+subscription and data publishing, and join room `test`. Tap the normal Camera
+and Mic controls to start capture. The app leaves after about a minute.
+Check actual frame delivery on another client.
+
 ## Windows requirements
 
 - Windows x64 and Visual Studio 2022 with the C++ toolchain.
