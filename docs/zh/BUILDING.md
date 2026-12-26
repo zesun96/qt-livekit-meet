@@ -4,8 +4,10 @@
 
 Android 和 iOS 构建步骤见[移动端说明](MOBILE.md)。
 
-Windows 和 Linux 摄像头设置需要 `media-capture` 1bb6318 或以上版本，Linux 还需安装
-`libjpeg-dev`。默认选择最接近 1280×720、30 FPS 的可用模式，会议中修改设置会重新发布摄像头轨道。
+SDK 和应用应使用同一份 `media-capture` 源码。Windows 请使用 93c34d0 或以上版本，
+以便 Media Foundation 正确选择分辨率，并在读帧失败时安全退出。
+Linux 摄像头设置需要 1bb6318 或以上版本和 `libjpeg-dev`。
+默认选择最接近 1280×720、30 FPS 的可用模式，会议中修改设置会重新发布摄像头轨道。
 
 Wayland 共享需要 `media-capture` e169796 或以上版本、libportal 0.7+、GStreamer app/video 开发包、
 `gstreamer1.0-pipewire` 和桌面门户服务。只构建 X11 可用 `-DMEDIA_CAPTURE_WAYLAND=OFF`。

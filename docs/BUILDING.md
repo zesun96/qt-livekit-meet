@@ -4,8 +4,10 @@
 
 See [Mobile builds](MOBILE.md) for Android and iOS.
 
-Windows and Linux camera settings require `media-capture` 1bb6318 or later. Linux also needs
-`libjpeg-dev`. The camera defaults to the supported mode closest to 1280×720 at 30 FPS.
+Build the SDK and app with the same `media-capture` checkout. Use 93c34d0 or later on
+Windows for Media Foundation resolution selection and clean shutdown after a read failure.
+Linux camera settings require 1bb6318 or later and `libjpeg-dev`.
+The camera defaults to the supported mode closest to 1280×720 at 30 FPS.
 Changing a setting while publishing restarts the camera track.
 
 Wayland requires `media-capture` e169796 or later, libportal 0.7+, GStreamer app/video headers,
