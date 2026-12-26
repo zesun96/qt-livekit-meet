@@ -31,6 +31,10 @@ class MeetingController final : public QObject {
     Q_PROPERTY(QVariantList cameras READ cameras NOTIFY devicesChanged)
     Q_PROPERTY(QString audioInputDevice READ audioInputDevice NOTIFY mediaChanged)
     Q_PROPERTY(QString audioOutputDevice READ audioOutputDevice NOTIFY mediaChanged)
+    Q_PROPERTY(QVariantList cameraResolutions READ cameraResolutions NOTIFY mediaChanged)
+    Q_PROPERTY(QVariantList cameraRates READ cameraRates NOTIFY mediaChanged)
+    Q_PROPERTY(QString cameraResolution READ cameraResolution NOTIFY mediaChanged)
+    Q_PROPERTY(int cameraFps READ cameraFps NOTIFY mediaChanged)
     Q_PROPERTY(QString cameraDevice READ cameraDevice NOTIFY mediaChanged)
     Q_PROPERTY(ChatModel* messages READ messages CONSTANT)
     Q_PROPERTY(bool chatOpen READ chatOpen NOTIFY chatStateChanged)
@@ -71,6 +75,14 @@ public:
     QVariantList cameras() const { return m_session.cameras(); }
     QString audioInputDevice() const { return m_session.media().inputDevice; }
     QString audioOutputDevice() const { return m_session.media().outputDevice; }
+    QVariantList cameraResolutions() const { return m_session.media().cameraModes.choices(); }
+    QVariantList cameraRates() const { return m_session.media().cameraModes.choices(cameraResolution()); }
+    QString cameraResolution() const { return m_session.media().setting.resolution(); }
+    int cameraFps() const { return m_session.media().setting.fps; }
+    Q_INVOKABLE void selectCameraMode(const QString& resolution, int fps) {
+        clearError();
+        m_session.selectCameraMode(resolution, fps);
+    }
     QString cameraDevice() const { return m_session.media().cameraDevice; }
     ChatModel* messages() { return &m_chat; }
     bool chatOpen() const { return m_chatOpen; }

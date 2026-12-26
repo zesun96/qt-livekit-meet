@@ -1,5 +1,6 @@
 #pragma once
 #include "models/ParticipantModel.h"
+#include "CameraModes.h"
 #include "models/ChatModel.h"
 #include "media/VideoFrames.h"
 #include <QObject>
@@ -21,6 +22,8 @@ struct MeetingMediaState {
     QString inputDevice;
     QString outputDevice;
     QString cameraDevice;
+    CameraSetting setting;
+    CameraModes cameraModes;
     bool operator==(const MeetingMediaState&) const = default;
 };
 
@@ -47,6 +50,7 @@ public:
     void setMicrophoneEnabled(bool enabled);
     void setCameraEnabled(bool enabled);
     void setAudioPlaybackEnabled(bool enabled);
+    void selectCameraMode(const QString& resolution, int fps);
     void selectDevice(const QString& kind, const QString& id);
     QVariantList screenSources() const { return m_screenSources; }
     void refreshScreenSources();

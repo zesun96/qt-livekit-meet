@@ -4,6 +4,10 @@
 
 See [Mobile builds](MOBILE.md) for Android and iOS.
 
+Windows and Linux camera settings require `media-capture` 1bb6318 or later. Linux also needs
+`libjpeg-dev`. The camera defaults to the supported mode closest to 1280×720 at 30 FPS.
+Changing a setting while publishing restarts the camera track.
+
 ## Apple
 
 Experimental arm64 builds target macOS 13+ and iOS 16+ devices. Install Xcode,

@@ -148,6 +148,36 @@ Rectangle {
                         Accessible.name: qsTr("Camera")
                         onActivated: bar.controller.selectDevice("camera", currentValue)
                     }
+                    RowLayout {
+                        visible: bar.controller.cameraResolutions.length > 0
+                        spacing: 12
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Label { text: qsTr("Resolution"); font.weight: Font.DemiBold }
+                            DeviceSelector {
+                                objectName: "resolutionSelector"
+                                Layout.fillWidth: true
+                                model: bar.controller.cameraResolutions
+                                selectedDevice: bar.controller.cameraResolution
+                                enabled: bar.mediaReady
+                                Accessible.name: qsTr("Resolution")
+                                onActivated: bar.controller.selectCameraMode(currentValue, 0)
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.preferredWidth: 118
+                            Label { text: qsTr("Frame rate"); font.weight: Font.DemiBold }
+                            DeviceSelector {
+                                objectName: "frameRateSelector"
+                                Layout.fillWidth: true
+                                model: bar.controller.cameraRates
+                                selectedDevice: String(bar.controller.cameraFps)
+                                enabled: bar.mediaReady
+                                Accessible.name: qsTr("Frame rate")
+                                onActivated: bar.controller.selectCameraMode(bar.controller.cameraResolution, Number(currentValue))
+                            }
+                        }
+                    }
                 }
             }
         }

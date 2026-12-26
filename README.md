@@ -8,6 +8,7 @@ A desktop and mobile client for [LiveKit](https://github.com/zesun96/livekit-cli
 
 - Join meetings with a server URL and participant token.
 - Microphone, camera, and speaker controls with device selection.
+- Camera resolution and frame rate selection on Windows and Linux.
 - Participant video and speaking indicators.
 - Room bandwidth, connection quality indicators, and participant RTC diagnostics.
 - Screen and window sharing with local thumbnail previews.

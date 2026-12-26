@@ -11,6 +11,9 @@
 #ifdef MEET_WITH_LIVEKIT
 #include <livekit/core/livekit_client.h>
 #include <media_capture/camera_capture.h>
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+#include <media_capture/camera_device.h>
+#endif
 #ifdef Q_OS_ANDROID
 #include "platform/AndroidCamera.h"
 #endif
@@ -321,6 +324,16 @@ struct LiveKitSession::Backend final : QObject {
             emit session->mediaChanged();
         });
     }
+    CameraModes modesFor(const QString& cameraId) const {
+        CameraModes modes;
+#if defined(MEDIA_CAPTURE_HAS_CAMERA_MODES) && !defined(__APPLE__) && !defined(__ANDROID__)
+        for (const auto& mode : media_capture::EnumerateCameraModes(cameraId.toStdString()))
+            modes.add({int(mode.width), int(mode.height), int(mode.frames_per_second)});
+#else
+        Q_UNUSED(cameraId);
+#endif
+        return modes;
+    }
     void enumerateDevices() {
         QVariantList inputs{{QVariantMap{{"id", ""}, {"label", tr("System default")}}}};
         QVariantList outputs = inputs, cameras = inputs;
@@ -339,6 +352,10 @@ struct LiveKitSession::Backend final : QObject {
         }
 #endif
         auto* session = owner;
+        if (!media.camera) {
+            media.cameraModes = cameras.size() > 1 ? modesFor(media.cameraDevice) : CameraModes{};
+            media.setting = media.cameraModes.preferred(media.setting);
+        }
         post([session, inputs, outputs, cameras] {
             session->m_audioInputs = inputs;
             session->m_audioOutputs = outputs;
@@ -510,13 +527,15 @@ struct LiveKitSession::Backend final : QObject {
 #ifdef Q_OS_ANDROID
         if (config.device_id.empty()) config.device_id = AndroidCamera::preferredDevice();
 #endif
-        config.width = 640;
 #if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+        config.width = 640;
         config.height = 480;
-#else
-        config.height = 360;
-#endif
         config.frames_per_second = 15;
+#else
+        config.width = media.setting.width;
+        config.height = media.setting.height;
+        config.frames_per_second = media.setting.fps;
+#endif
         camera = media_capture::CreateCameraCapture(config, [source, frames](const media_capture::CameraFrameView& view) {
             const size_t size = size_t(view.row_stride_bytes) * view.height;
 #ifdef Q_OS_ANDROID
@@ -551,6 +570,7 @@ struct LiveKitSession::Backend final : QObject {
         cameraTrack = room->GetLocalParticipant()->CreateLocalVideoTrackUnique("camera", source);
         livekit::core::TrackPublishOptions publish;
         publish.source = livekit::core::TrackSource::Camera;
+        publish.video_encoding.max_framerate = float(config.frames_per_second);
         publish.simulcast = false;
         if (!cameraTrack || !room->GetLocalParticipant()->PublishTrack(cameraTrack.get(), publish)) {
             camera->Stop(); camera.reset(); cameraTrack.reset(); cameraSource.reset();
@@ -629,6 +649,25 @@ struct LiveKitSession::Backend final : QObject {
         screenProbe.start();
         return {};
     }
+    QString changeCamera(const QString& id, const CameraModes& modes, CameraSetting setting) {
+        if (id == media.cameraDevice && setting == media.setting && modes == media.cameraModes) return {};
+        const auto before = media;
+        if (before.camera) {
+            const auto error = cameraEnabled(false);
+            if (!error.isEmpty()) return error;
+        }
+        media.cameraDevice = id;
+        media.cameraModes = modes;
+        media.setting = setting;
+        if (!before.camera) return {};
+        const auto error = cameraEnabled(true);
+        if (error.isEmpty()) return {};
+        media.cameraDevice = before.cameraDevice;
+        media.cameraModes = before.cameraModes;
+        media.setting = before.setting;
+        const auto restore = cameraEnabled(true);
+        return restore.isEmpty() ? error : tr("Could not restore the previous camera. %1").arg(restore);
+    }
     QString chooseDevice(const QString& kind, const QString& id) {
         using Kind = livekit::core::MediaDeviceKind;
         const auto type = kind == "input" ? Kind::AudioInput : kind == "output" ? Kind::AudioOutput : Kind::VideoInput;
@@ -647,8 +686,17 @@ struct LiveKitSession::Backend final : QObject {
             if (!room->SetAudioOutputDevice(actualId)) return tr("Could not switch speaker.");
             media.outputDevice = id;
         } else if (kind == "camera") {
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
             if (camera && media.camera && !camera->SwitchDevice(actualId)) return tr("Could not switch camera.");
             media.cameraDevice = id;
+#else
+            if (camera && camera->DeviceId() == actualId) {
+                media.cameraDevice = id;
+                return {};
+            }
+            const auto modes = modesFor(QString::fromStdString(actualId));
+            return changeCamera(id, modes, modes.preferred(media.setting));
+#endif
         } else return tr("Unknown device type.");
         return {};
     }
@@ -866,6 +914,24 @@ void LiveKitSession::setAudioPlaybackEnabled(bool enabled) {
 #endif
         backend.refresh();
         return QString{};
+    });
+}
+void LiveKitSession::selectCameraMode(const QString& resolution, int fps) {
+    runMedia([resolution, fps](Backend& backend) {
+#ifdef MEET_WITH_LIVEKIT
+        const auto& media = backend.media;
+        for (auto setting : media.cameraModes.modes) {
+            if (setting.resolution() != resolution || (fps && setting.fps != fps)) continue;
+            if (!fps) {
+                setting.fps = media.setting.fps;
+                setting = media.cameraModes.preferred(setting);
+            }
+            return backend.changeCamera(media.cameraDevice, media.cameraModes, setting);
+        }
+#else
+        Q_UNUSED(backend);
+#endif
+        return tr("This camera mode is unavailable.");
     });
 }
 void LiveKitSession::selectDevice(const QString& kind, const QString& id) {

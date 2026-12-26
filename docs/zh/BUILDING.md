@@ -4,6 +4,9 @@
 
 Android 和 iOS 构建步骤见[移动端说明](MOBILE.md)。
 
+Windows 和 Linux 摄像头设置需要 `media-capture` 1bb6318 或以上版本，Linux 还需安装
+`libjpeg-dev`。默认选择最接近 1280×720、30 FPS 的可用模式，会议中修改设置会重新发布摄像头轨道。
+
 ## Apple
 
 实验版支持 arm64 Mac（macOS 13+）和 iPhone、iPad（iOS 16+）。

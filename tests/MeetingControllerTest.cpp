@@ -18,6 +18,16 @@ int main(int argc, char* argv[]) {
     check(!controller.inPreview() && controller.participants()->rowCount() == 0,
           "Initial state must have no participants");
     check(controller.roomStatistics().isEmpty(), "Offline rooms must have no invented statistics");
+    CameraModes modes;
+    modes.add({640, 480, 15});
+    modes.add({1280, 720, 10});
+    modes.add({1280, 720, 30});
+    modes.add({1280, 720, 30});
+    modes.add({0, 0, 60});
+    check(modes.choices().size() == 2 && modes.choices("1280x720").size() == 2 &&
+          modes.choices("640x480").size() == 1 && modes.preferred() == CameraSetting{},
+          "Resolution choices must only offer supported rates and prefer 720p30");
+    check(modes.preferred({640, 480, 30}).fps == 15, "Resolution changes must select a valid rate");
     RtcStatistics statistics;
     statistics.beginSample();
     check(!statistics.sample("track", "rtp", {1000, 100, 10, 1}, true).bitrateBps,
