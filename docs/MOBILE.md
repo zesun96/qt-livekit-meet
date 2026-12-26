@@ -107,7 +107,7 @@ signed ARM64 APK. Keep its signing key backed up outside the repository so
 later builds can update existing installs. Only publish the APK and its
 checksum, never the signing files.
 
-## iOS offline preview
+## Apple offline previews
 
 On macOS install Xcode and matching Qt for macOS and iOS kits. Set
 `TEAM_ID` to the signing team for a physical device. Select a bundle
@@ -117,13 +117,24 @@ on iPhone and iPad.
 ```sh
 export QT_HOST_PATH="$HOME/Qt/6.8.3/macos"
 export QT_IOS_ROOT="$HOME/Qt/6.8.3/ios"
+
+# macOS with Ninja
+cmake --preset macos-preview
+cmake --build --preset macos-preview
+ctest --test-dir out/build/macos-preview --output-on-failure
+
+# Apple Silicon simulator
+cmake --preset ios-simulator-preview
+cmake --build --preset ios-simulator-preview
+
+# Signed device build
 cmake --preset ios-preview -DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM="$TEAM_ID"
 cmake --build --preset ios-preview
 open out/build/ios-preview/QtLiveKitMeet.xcodeproj
 ```
 
-For a simulator set `-DCMAKE_OSX_SYSROOT=iphonesimulator` in a separate
-build directory and select a simulator in Xcode. The preview uses
-`MEET_WITH_LIVEKIT=OFF`. Its offline meeting does not require camera
-or microphone permission. Live sessions require an iOS SDK and native media
-adapters, which are outside this preset.
+The Apple offline previews workflow packages the macOS app, the simulator app
+and an unsigned arm64 device IPA. The IPA requires signing for installation on an
+iPhone. The simulator uses its own build. All three previews use
+`MEET_WITH_LIVEKIT=OFF`. Live meetings require an Apple build of the SDK and
+native media adapters.

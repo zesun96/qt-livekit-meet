@@ -90,7 +90,7 @@ adb -s "$ANDROID_SERIAL" install "$dir/meet-signed.apk"
 通过 GitHub Release 为 ARM64 手机分发时，上传已验证的签名 APK 即可。
 可附上校验值。签名密钥和密码应在仓库外妥善备份，后续更新要沿用同一密钥。
 
-## iOS 离线预览
+## Apple 离线预览
 
 在 macOS 上安装 Xcode 和配套的 Qt macOS、iOS 工具包。真机构建时将 `TEAM_ID`
 设为签名团队的标识，在 Xcode 里选择目标设备及该团队可用的应用标识。
@@ -99,11 +99,22 @@ adb -s "$ANDROID_SERIAL" install "$dir/meet-signed.apk"
 ```sh
 export QT_HOST_PATH="$HOME/Qt/6.8.3/macos"
 export QT_IOS_ROOT="$HOME/Qt/6.8.3/ios"
+
+# macOS（使用 Ninja）
+cmake --preset macos-preview
+cmake --build --preset macos-preview
+ctest --test-dir out/build/macos-preview --output-on-failure
+
+# Apple Silicon 模拟器
+cmake --preset ios-simulator-preview
+cmake --build --preset ios-simulator-preview
+
+# 真机签名构建
 cmake --preset ios-preview -DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM="$TEAM_ID"
 cmake --build --preset ios-preview
 open out/build/ios-preview/QtLiveKitMeet.xcodeproj
 ```
 
-如使用模拟器，请在独立构建目录配置 `-DCMAKE_OSX_SYSROOT=iphonesimulator`，
-再从 Xcode 选择模拟器。该预设使用 `MEET_WITH_LIVEKIT=OFF`，离线预览无需麦克风或
-摄像头权限。真实入会还需要 iOS 版 SDK 及原生媒体适配。
+Apple offline previews 工作流分别打包 macOS 应用、模拟器应用和未签名的 arm64 真机 IPA。
+在 iPhone 上安装前需要签名。模拟器使用独立构建。三个预览均使用
+`MEET_WITH_LIVEKIT=OFF`，无需麦克风或摄像头权限。真实入会还需要 Apple 平台的 SDK 和原生媒体适配。

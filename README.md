@@ -12,7 +12,8 @@ A desktop and mobile client for [LiveKit](https://github.com/zesun96/livekit-cli
 - Room bandwidth, connection quality indicators, and participant RTC diagnostics.
 - Screen and window sharing with local thumbnail previews.
 - Meeting chat with unread message counts.
-- Phone layouts with Android Debug and Release APKs and an iOS offline preview.
+- Phone layouts with Android Debug and Release APKs.
+- [Offline previews for macOS and iOS](docs/MOBILE.md#apple-offline-previews).
 
 ## Screenshots
 

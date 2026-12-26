@@ -1,0 +1,82 @@
+name: Apple offline previews
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/apple-preview]
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macos, ios]
+    env:
+      QT_HOST_PATH: ${{ github.workspace }}/Qt/6.8.3/macos
+      QT_IOS_ROOT: ${{ github.workspace }}/Qt/6.8.3/ios
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Qt
+        run: |
+          python -m pip install aqtinstall==3.3.0
+          aqt install-qt mac desktop 6.8.3 clang_64 -O Qt
+          if [[ "${{ matrix.platform }}" == ios ]]; then
+            aqt install-qt mac ios 6.8.3 ios -O Qt
+          fi
+      - name: Build, test and deploy the macOS application
+        if: matrix.platform == 'macos'
+        run: |
+          cmake --preset macos-preview
+          cmake --build --preset macos-preview --parallel 3
+          ctest --test-dir out/build/macos-preview --no-tests=error --output-on-failure
+          cmake --install out/build/macos-preview --prefix "$PWD/out/macos"
+          ditto -c -k --keepParent out/macos/qt_livekit_meet.app out/macos-preview.zip
+      - name: Build an unsigned iOS device preview
+        if: matrix.platform == 'ios'
+        run: |
+          cmake --preset ios-preview -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
+          cmake --build out/build/ios-preview --config Release -- -sdk iphoneos
+          mkdir -p out/Payload
+          ditto out/build/ios-preview/Release-iphoneos/qt_livekit_meet.app out/Payload/qt_livekit_meet.app
+          ditto -c -k --keepParent out/Payload out/ios-unsigned.ipa
+      - name: Build the iOS Simulator preview
+        if: matrix.platform == 'ios'
+        run: |
+          cmake --preset ios-simulator-preview
+          cmake --build --preset ios-simulator-preview
+          ditto -c -k --keepParent out/build/ios-simulator-preview/Release-iphonesimulator/qt_livekit_meet.app out/ios-simulator.zip
+      - name: Test the join screen and offline meeting on an iPhone simulator
+        if: matrix.platform == 'ios'
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          device=$(xcrun simctl list devices available -j | jq -er '
+            [.devices | to_entries[] | select(.key | contains(".iOS-")) |
+              .value[] | select(.name | startswith("iPhone"))] | last.udid')
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" out/build/ios-simulator-preview/Release-iphonesimulator/qt_livekit_meet.app
+          for mode in join preview; do
+            args=(--smoke-test)
+            if [[ "$mode" == preview ]]; then args+=(--preview); fi
+            xcrun simctl launch --console "$device" io.livekitcpp.meet.dev "${args[@]}" | tee "out/$mode.log"
+            grep -F 'Meet UI smoke test passed' "out/$mode.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.platform }}-offline-preview
+          path: |
+            out/*.zip
+            out/*.ipa
+            out/*.log
+          if-no-files-found: warn
+          retention-days: 7

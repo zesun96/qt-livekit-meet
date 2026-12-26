@@ -62,6 +62,17 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
+      "name": "macos-preview",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_PREFIX_PATH": "$env{QT_HOST_PATH}",
+        "CMAKE_BUILD_TYPE": "Release",
+        "MEET_WITH_LIVEKIT": "OFF",
+        "BUILD_TESTING": "ON"
+      }
+    },
+    {
       "name": "ios-preview",
       "generator": "Xcode",
       "binaryDir": "${sourceDir}/out/build/ios-preview",
@@ -73,6 +84,16 @@
         "MEET_WITH_LIVEKIT": "OFF",
         "BUILD_TESTING": "OFF"
       }
+    },
+    {
+      "name": "ios-simulator-preview",
+      "inherits": "ios-preview",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_OSX_SYSROOT": "iphonesimulator",
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED": "NO"
+      }
     }
   ],
   "buildPresets": [
@@ -80,7 +101,9 @@
     { "name": "android-arm64-release-apk", "configurePreset": "android-arm64-release", "targets": ["meet_checked_apk"] },
     { "name": "android-x64-apk", "configurePreset": "android-x64", "targets": ["apk"] },
     { "name": "android-x64-release-apk", "configurePreset": "android-x64-release", "targets": ["meet_checked_apk"] },
+    { "name": "macos-preview", "configurePreset": "macos-preview" },
     { "name": "ios-preview", "configurePreset": "ios-preview", "configuration": "Debug" },
+    { "name": "ios-simulator-preview", "configurePreset": "ios-simulator-preview", "configuration": "Release", "nativeToolOptions": ["-sdk", "iphonesimulator"] },
     { "name": "windows-release", "configurePreset": "windows-msvc", "configuration": "Release" },
     { "name": "windows-debug", "configurePreset": "windows-msvc", "configuration": "Debug" },
     { "name": "windows-livekit-release", "configurePreset": "windows-livekit", "configuration": "Release" }

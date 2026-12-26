@@ -173,6 +173,12 @@ if(MEET_BUILD_UI)
       qml/components/AboutDialog.qml
   )
   set_target_properties(qt_livekit_meet PROPERTIES WIN32_EXECUTABLE TRUE)
+  if(APPLE AND NOT IOS)
+    set_target_properties(qt_livekit_meet PROPERTIES
+      MACOSX_BUNDLE TRUE
+      MACOSX_BUNDLE_GUI_IDENTIFIER "io.livekitcpp.meet.dev"
+      MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+  endif()
   if(WIN32 AND meet_sdk_runtime_dlls)
     add_custom_command(TARGET qt_livekit_meet POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_if_different

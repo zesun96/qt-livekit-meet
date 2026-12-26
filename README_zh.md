@@ -12,7 +12,8 @@
 - 房间带宽、连接质量信号格及参与者 RTC 诊断信息。
 - 屏幕、窗口共享与本地缩略预览。
 - 会议聊天与未读消息计数。
-- 手机界面，支持 Android 调试包、Release 安装包和 iOS 离线预览。
+- 手机界面，支持 Android 调试包和 Release 安装包。
+- [macOS 和 iOS 离线预览](docs/zh/MOBILE.md#apple-离线预览)。
 
 ## 界面展示
 

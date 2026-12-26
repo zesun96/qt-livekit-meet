@@ -364,5 +364,8 @@ int main(int argc, char* argv[]) {
                      !qmlWarnings ? 0 : 6);
         });
     }
-    return app.exec();
+    const int result = app.exec();
+    if (smokeTest && result == 0)
+        QTextStream(stdout) << "Meet UI smoke test passed" << Qt::endl;
+    return result;
 }
