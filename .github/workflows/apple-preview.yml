@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [test/apple-preview]
+    paths: ['qml/**', 'src/**']
 
 permissions:
   contents: read

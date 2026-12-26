@@ -12,6 +12,10 @@
     <key>NSCameraUsageDescription</key><string>Show your camera preview and share video when you turn on the camera.</string>
     <key>NSMicrophoneUsageDescription</key><string>Share your voice when you turn on the microphone.</string>
     <key>NSLocalNetworkUsageDescription</key><string>Connect to meetings hosted on your local network.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key><true/>
+    </dict>
     <key>UILaunchScreen</key><dict/>
     <key>UISupportedInterfaceOrientations</key>
     <array>
