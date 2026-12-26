@@ -222,6 +222,11 @@ if(MEET_BUILD_UI)
         DESTINATION ${CMAKE_INSTALL_BINDIR})
     endif()
     install(SCRIPT ${deploy_script})
+    # The deployment tool selects only qwindows. Keep the installed smoke tests usable
+    # with the same offscreen platform configured for CTest.
+    if(WIN32 AND TARGET Qt6::QOffscreenIntegrationPlugin)
+      install(FILES "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>" DESTINATION plugins/platforms)
+    endif()
   endif()
 endif()
 
