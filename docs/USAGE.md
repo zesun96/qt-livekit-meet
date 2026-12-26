@@ -16,7 +16,7 @@ The microphone and camera start off. Remote meeting audio is enabled by default.
 | Control | Action |
 | --- | --- |
 | Microphone | Toggle the microphone. Its arrow selects input/output devices and toggles meeting audio. |
-| Camera | Toggle video. Its arrow selects a camera. |
+| Camera | Toggle video. Its arrow selects the device, resolution and frame rate where supported. |
 | Share screen | Choose a source, or stop the current share. |
 | Chat | Open or close chat; the badge shows unread messages. |
 | Leave | Leave the meeting, or exit offline preview. |
@@ -24,9 +24,24 @@ The microphone and camera start off. Remote meeting audio is enabled by default.
 Buttons use icons and state colors; hover for their labels. Publishing controls
 follow the participant's token permissions.
 
+## Desktop layout and devices
+
+**Grid** fits up to 81 participants per page. Use the arrows to change pages.
+**Speaker** follows the active speaker and keeps the last speaker in view during pauses.
+A shared screen takes priority until sharing ends.
+
+During a meeting, the app checks connected devices every two seconds. When a selected
+camera or explicitly selected microphone disappears, publishing stops. Select the device
+and turn it on again after reconnecting. System-default audio follows routing changes.
+The frame rate menu shows the rates for the selected resolution. Changing modes restarts
+the video track and attempts to restore the prior settings if the new mode fails.
+
 ## Screen sharing
 
-The picker separates screens and windows. Visible entries load local snapshot
+On Wayland, **Share screen** opens the system picker. Confirm a screen or window to start
+sharing. Cancel in the picker or click the stop button to dismiss the request.
+
+On Windows and X11, the picker separates screens and windows. Visible entries load local snapshot
 thumbnails; **Refresh** updates the source list and previews. Minimized or
 inaccessible windows may not provide a preview. Closing the picker cancels
 pending captures and clears its images.
@@ -58,7 +73,7 @@ bars show the server's participant quality rating: four for excellent, three for
 good, one for poor, none for lost; gray bars mean unknown. Room quality is the
 local participant's rating.
 
-Each participant tile has a signal button that opens RTC diagnostics. The panel
+On larger tiles, the signal button opens RTC diagnostics. The panel
 shows identity and SID, track publication/subscription state, codec, bitrate,
 RTT, jitter, packet/byte counters, and receive packet loss. Video includes
 resolution, frame rate, frame/drop counters, NACK/PLI/FIR, codec implementation,

@@ -49,6 +49,61 @@ int main(int argc, char* argv[]) {
     publisher.setAudioPlaybackEnabled(false);
     receiver.setAudioPlaybackEnabled(false);
     publisher.join(url, tokenA); receiver.join(url, tokenB);
+    if (qEnvironmentVariable("MEET_TEST_CAMERA_ONLY") == "1") {
+        if (!waitFor([&] { return connected(publisher) && connected(receiver); })) return 21;
+        if (publisher.cameras().size() < 2) return 77;
+        auto id = qEnvironmentVariable("MEET_TEST_CAMERA_DEVICE");
+        if (id.isEmpty()) id = publisher.cameras()[1].toMap().value("id").toString();
+        publisher.selectDevice("camera", id);
+        if (!waitFor([&] { return !publisher.mediaBusy(); }) || publisher.cameraDevice() != id) return 22;
+        const auto resolutions = publisher.cameraResolutions();
+        if (resolutions.size() < 2) return 77;
+        const auto initial = publisher.cameraResolution();
+        const auto fps = publisher.cameraFps();
+        auto alternative = resolutions.first().toMap().value("id").toString();
+        if (alternative == initial) alternative = resolutions.last().toMap().value("id").toString();
+        QString lastTrack;
+        const auto received = [&](const QString& resolution) {
+            QString newTrack;
+            if (!waitFor([&] {
+                if (publisher.mediaBusy() || !publisher.cameraEnabled() || !publisher.errorMessage().isEmpty()) return false;
+                const auto preview = publisher.videoFrames()->get("local-camera");
+                if (!preview || QString("%1x%2").arg(preview->width).arg(preview->height) != resolution) return false;
+                auto* model = receiver.participants();
+                for (int row = 0; row < model->rowCount(); ++row) {
+                    const auto sid = model->data(model->index(row), ParticipantModel::VideoTrackRole).toString();
+                    if (sid.isEmpty() || sid == lastTrack || !receiver.videoFrames()->get(sid)) continue;
+                    newTrack = sid;
+                    return true;
+                }
+                return false;
+            })) {
+                std::cerr << "Could not change the camera mode. " << publisher.errorMessage().toStdString() << std::endl;
+                return false;
+            }
+            lastTrack = newTrack;
+            std::cout << "Preview and remote video received at requested mode "
+                      << resolution.toStdString() << " @ " << publisher.cameraFps() << std::endl;
+            return true;
+        };
+        publisher.setCameraEnabled(true);
+        if (!received(initial)) return 23;
+        for (const auto& choice : publisher.cameraRates()) {
+            const int otherFps = choice.toMap().value("id").toInt();
+            if (otherFps == fps || otherFps > 30) continue;
+            publisher.selectCameraMode(initial, otherFps);
+            if (!received(initial) || publisher.cameraFps() != otherFps) return 27;
+            break;
+        }
+        publisher.selectCameraMode(alternative, 0);
+        if (!received(alternative)) return 24;
+        publisher.selectCameraMode(initial, fps);
+        if (!received(initial) || publisher.cameraFps() != fps) return 25;
+        publisher.leave();
+        receiver.leave();
+        return waitFor([&] { return publisher.connectionState() == "disconnected" &&
+                                    receiver.connectionState() == "disconnected"; }) ? 0 : 26;
+    }
     if (!waitFor([&] { return connected(publisher) && connected(receiver) &&
         publisher.audioInputs().size() > 1 && receiver.audioOutputs().size() > 1; })) return 1;
     const auto input = qEnvironmentVariable("MEET_TEST_INPUT_DEVICE").isEmpty()

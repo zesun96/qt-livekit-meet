@@ -71,12 +71,15 @@ tests must run outside the sandbox, which may enumerate devices but fail to open
 
 ```powershell
 python tests/run_local_integration.py --screen
+python tests/run_local_integration.py --camera-only
 python tests/run_local_integration.py --hardware
 ```
 
 `--screen` captures its own temporary window. It checks thumbnail pixels and
 size, cancellation, unavailable sources, no publication during preview, shared
 frames, restart, and source-close cleanup. It does not test full-monitor capture.
+
+`--camera-only` changes the camera resolution and restores it in a loopback room. It checks the preview and remote tracks with audio disabled.
 
 `--hardware` checks microphone toggling/switching, camera local/remote frames,
 capture cleanup, and playback of digital silence. Camera checks skip if no

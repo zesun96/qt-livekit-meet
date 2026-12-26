@@ -59,11 +59,14 @@ python tests/run_local_integration.py
 
 ```powershell
 python tests/run_local_integration.py --screen
+python tests/run_local_integration.py --camera-only
 python tests/run_local_integration.py --hardware
 ```
 
 `--screen` 仅采集自己创建的临时窗口，检查缩略图像素和尺寸、取消清理、不可用来源、
 预览不发布轨道、共享画面、重启和来源关闭后的清理，不覆盖整块显示器采集。
+
+`--camera-only` 在本地房间切换摄像头分辨率并恢复原模式，检查本地画面和远端新轨道，不开启音频。
 
 `--hardware` 检查麦克风启停与切换、摄像头本地／远端画面、采集清理，以及数字静音
 播放。没有摄像头时跳过相应检查。通过 `--input-device`、`--output-device`、
