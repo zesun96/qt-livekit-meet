@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- Switch between a paged 9 by 9 desktop grid and an active speaker view.
+- Select camera resolution and frame rate on Windows and Linux. Refresh device lists
+  when hardware changes and stop capture when a selected input disappears.
+- Select a desktop or window using the system picker on Wayland.
+- Show a meeting notification on Android and support background meeting audio.
+- Add experimental native macOS and iOS clients, with background audio and a local
+  meeting reminder on iOS.
+- Build release packages with LiveKit Client C++ 0.9.0 and include the Windows
+  offscreen platform plugin for automated tests.
+
 ## 0.2.2
 
 - Add a phone layout with Android camera preview, microphone and camera controls,

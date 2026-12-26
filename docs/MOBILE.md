@@ -48,7 +48,7 @@ Use matching Qt 6.10.3 host and Android kits, CMake 3.24+, Ninja, JDK 17,
 Android SDK Platform 36, Build Tools 35.0.0, platform-tools and NDK r29.
 The Android target API is 35. The Release checks require Python 3.8+.
 When changing Qt kits, start with a fresh build directory for each ABI.
-Extract the native LiveKit Client C++ 0.8.1 Android ZIP. The app links
+Extract the native LiveKit Client C++ 0.9.0 Android ZIP. The app links
 the SDK shared library directly. The Java AAR is for other consumers.
 
 Set `ANDROID_SERIAL` to an explicitly authorized device or emulator. Run
@@ -80,8 +80,8 @@ Use the ARM64 environment above and a separate build directory. The Release
 app is **Qt LiveKit Meet** (`io.livekitcpp.meet`). It can coexist with **Meet Dev**
 and has its own permissions and app data. The preset builds an unsigned APK.
 The version name comes from `VERSION.txt`. Increase `MEET_ANDROID_VERSION_CODE`
-for subsequent releases, for example with `-DMEET_ANDROID_VERSION_CODE=303`
-at configure time. The default is 302.
+for subsequent releases, for example with `-DMEET_ANDROID_VERSION_CODE=304`
+at configure time. The default is 303.
 
 ```sh
 cmake --preset android-arm64-release

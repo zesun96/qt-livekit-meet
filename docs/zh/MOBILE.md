@@ -36,7 +36,7 @@ iOS 使用后台音频模式，允许通知后，进入后台时会收到本地�
 Android SDK Platform 36、Build Tools 35.0.0、platform-tools 和 NDK r29。
 目标 API 为 35，Release 构建检查需要 Python 3.8 及以上版本。
 切换 Qt 版本时，为每个架构使用新的构建目录。
-解压 LiveKit Client C++ 0.8.1 的 Android 原生 ZIP 包。应用直接链接 SDK 动态库，
+解压 LiveKit Client C++ 0.9.0 的 Android 原生 ZIP 包。应用直接链接 SDK 动态库，
 无需额外引入 Java AAR。
 
 将 `ANDROID_SERIAL` 设为获准操作的设备或模拟器序列号。
@@ -65,8 +65,8 @@ x86_64 模拟器使用 `android_x86_64` 工具包和 SDK 的 `x86_64` 目录。
 
 沿用上面的 ARM64 环境。Release 预设使用独立构建目录，生成未签名 APK。
 应用名为 **Qt LiveKit Meet**，包名为 `io.livekitcpp.meet`，可以与 **Meet Dev**
-共存，权限和应用数据相互独立。版本名来自 `VERSION.txt`，默认版本号为 302。
-后续发布时可在配置命令中加入 `-DMEET_ANDROID_VERSION_CODE=303` 递增版本号。
+共存，权限和应用数据相互独立。版本名来自 `VERSION.txt`，默认版本号为 303。
+后续发布时可在配置命令中加入 `-DMEET_ANDROID_VERSION_CODE=304` 递增版本号。
 
 ```sh
 cmake --preset android-arm64-release
