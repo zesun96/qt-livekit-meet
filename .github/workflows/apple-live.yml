@@ -10,12 +10,17 @@ permissions:
 
 jobs:
   client:
-    runs-on: macos-15
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        sdk: [macosx, iphoneos]
+        include:
+          - sdk: macosx
+            runner: macos-15
+          # The host tools are universal. Xcode cross-compiles the arm64 device app.
+          - sdk: iphoneos
+            runner: macos-15-intel
     env:
       SDK: ${{ matrix.sdk }}
       QT_HOST_PATH: ${{ github.workspace }}/Qt/6.8.3/macos
